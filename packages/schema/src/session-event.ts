@@ -205,6 +205,20 @@ export const Forked = Event.durable({
 })
 export type Forked = typeof Forked.Type
 
+/**
+ * Appends the settled conversational history of one or more other sessions to this session, in source order.
+ * The sources are consumed (deleted) by the merge; their usage counts toward this session.
+ */
+export const Merged = Event.durable({
+  type: "session.merged",
+  ...options,
+  schema: {
+    ...Base,
+    sources: Schema.NonEmptyArray(SessionID),
+  },
+})
+export type Merged = typeof Merged.Type
+
 const InboxRef = {
   ...Base,
   inboxID: SessionMessage.ID,
@@ -692,6 +706,7 @@ export const Definitions = Event.inventory(
   UsageUpdated,
   Deleted,
   Forked,
+  Merged,
   InboxDelivered,
   InboxEnqueued,
   InboxCancelled,

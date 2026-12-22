@@ -78,6 +78,7 @@ import { createMediaSource } from "../../component/media-source"
 import { statusLabel } from "../../component/dialog-workspace-file-changes"
 import { DialogMessage } from "./dialog-message"
 import { DialogFork } from "./dialog-fork"
+import { DialogMerge } from "./dialog-merge"
 import { DialogTimeline } from "./dialog-timeline"
 import { DialogGoUpsell } from "../../component/dialog-go-upsell"
 import { UsageLimitNotice, useLimitNotice, useUsageAlerts } from "../../component/usage"
@@ -1389,6 +1390,15 @@ export function Session(props: {
             }}
           />
         ))
+      },
+    },
+    {
+      title: "Merge session",
+      id: "session.merge",
+      group: "Session",
+      slash: { name: "merge" },
+      run: () => {
+        dialog.replace(() => <DialogMerge sessionID={route.sessionID} />)
       },
     },
     {

@@ -148,6 +148,10 @@ Call any endpoint below from Code Mode with `fetch("opencode:///api/...")`. Each
 
 - POST /api/session/{sessionID}/interrupt: Interrupt session execution
 
+## api/session/merge.md
+
+- POST /api/experimental/session/{sessionID}/merge (experimental): Merge sessions
+
 ## api/session/message.md
 
 - GET /api/session/{sessionID}/message/{messageID}: Get session message

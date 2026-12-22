@@ -37,7 +37,7 @@ import { AutomationTable } from "../automation/sql.js"
 type DatabaseService = Database.Interface["db"]
 type MessageEvent = Exclude<
   SessionEvent.DurableEvent,
-  typeof SessionEvent.Forked.Type | typeof SessionEvent.Deleted.Type
+  typeof SessionEvent.Forked.Type | typeof SessionEvent.Merged.Type | typeof SessionEvent.Deleted.Type
 >
 
 const encodeMessage = Schema.encodeSync(SessionMessage.Info)
@@ -51,6 +51,9 @@ type Usage = {
 }
 
 const ForkBatchSize = 500
+// Conversational rows a merge carries from a source session. Control rows such as compactions, instruction notices
+// and model/location switches describe the source's own state and would corrupt the target's history/fold.
+const MergeMessageTypes: SessionMessage.Type[] = ["user", "assistant", "synthetic", "skill", "shell", "idle"]
 
 const partRow = (
   sessionID: SessionSchema.ID,
@@ -353,6 +356,146 @@ const projectFork = Effect.fn("SessionProjector.projectFork")(function* (
           event.data.instructions,
         )
   }
+})
+
+const projectMerge = Effect.fn("SessionProjector.projectMerge")(function* (
+  db: DatabaseService,
+  event: typeof SessionEvent.Merged.Type,
+) {
+  const target = yield* db
+    .select()
+    .from(SessionTable)
+    .where(eq(SessionTable.id, event.data.sessionID))
+    .get()
+    .pipe(Effect.orDie)
+  if (!target) return yield* Effect.die(new Error(`Merge target session not found: ${event.data.sessionID}`))
+  const prefix = SessionMessage.ID.fromEvent(event.id)
+  let nextSeq = event.durable.seq
+  let firstSourceTitle: string | null | undefined
+  let cost = 0
+  let tokensInput = 0
+  let tokensOutput = 0
+  let tokensReasoning = 0
+  let tokensCacheRead = 0
+  let tokensCacheWrite = 0
+  for (const sourceID of event.data.sources) {
+    const source = yield* db
+      .select()
+      .from(SessionTable)
+      .where(eq(SessionTable.id, sourceID))
+      .get()
+      .pipe(Effect.orDie)
+    if (!source) return yield* Effect.die(new Error(`Merge source session not found: ${sourceID}`))
+    firstSourceTitle ??= source.title
+    cost += source.cost
+    tokensInput += source.tokens_input
+    tokensOutput += source.tokens_output
+    tokensReasoning += source.tokens_reasoning
+    tokensCacheRead += source.tokens_cache_read
+    tokensCacheWrite += source.tokens_cache_write
+    let cursor = -1
+    while (true) {
+      const rows = yield* db
+        .select()
+        .from(SessionMessageTable)
+        .where(
+          and(
+            eq(SessionMessageTable.session_id, sourceID),
+            gt(SessionMessageTable.seq, cursor),
+            inArray(SessionMessageTable.type, MergeMessageTypes),
+            // Terminal events for active projections stay on the source, so merges copy only settled history.
+            sql`${SessionMessageTable.type} != 'assistant' or json_extract(${SessionMessageTable.data}, '$.time.completed') is not null`,
+            sql`${SessionMessageTable.type} != 'shell' or json_extract(${SessionMessageTable.data}, '$.status') != 'running'`,
+          ),
+        )
+        .orderBy(asc(SessionMessageTable.seq))
+        .limit(ForkBatchSize)
+        .all()
+        .pipe(Effect.orDie)
+      if (rows.length === 0) break
+      const values = rows.map((row) => {
+        const seq = nextSeq++
+        return {
+          id: SessionMessage.ID.make(`${prefix}_${seq}`),
+          session_id: event.data.sessionID,
+          type: row.type,
+          seq,
+          time_created: row.time_created,
+          time_updated: row.time_updated,
+          data: row.data,
+        }
+      })
+      yield* Effect.forEach(
+        DatabaseBatch.insertBatches(SessionMessageTable, values),
+        (batch) => db.insert(SessionMessageTable).values(batch).run().pipe(Effect.orDie),
+        { discard: true },
+      )
+      yield* Effect.forEach(
+        values,
+        (value) =>
+          SessionBlob.recordRefs(
+            db,
+            { sessionID: event.data.sessionID, messageID: value.id, seq: value.seq },
+            value.data,
+          ),
+        { discard: true },
+      )
+      const assistantRows = rows.flatMap((row, index) => {
+        const value = values[index]
+        return row.type === "assistant" && value ? [{ row, value }] : []
+      })
+      if (assistantRows.length > 0) {
+        const idMap = new Map(assistantRows.map(({ row, value }) => [row.id, value.id]))
+        const storedParts = yield* Effect.forEach(DatabaseBatch.batches([...idMap.keys()], 1, 1), (ids) =>
+          db
+            .select()
+            .from(SessionPartTable)
+            .where(and(eq(SessionPartTable.session_id, sourceID), inArray(SessionPartTable.message_id, ids)))
+            .orderBy(asc(SessionPartTable.message_id), asc(SessionPartTable.ordinal))
+            .all()
+            .pipe(Effect.orDie),
+        ).pipe(Effect.map((batches) => batches.flat()))
+        const partValues: Array<typeof SessionPartTable.$inferInsert> = storedParts.map((part) => ({
+          message_id: idMap.get(part.message_id)!,
+          session_id: event.data.sessionID,
+          ordinal: part.ordinal,
+          type: part.type,
+          call_id: part.call_id,
+          time_created: part.time_created,
+          time_updated: part.time_updated,
+          data: part.data,
+        }))
+        yield* insertParts(db, partValues)
+        const partsByMessage = Map.groupBy(partValues, (part) => part.message_id)
+        yield* Effect.forEach(
+          assistantRows,
+          ({ value }) => {
+            const content = (partsByMessage.get(value.id) ?? []).map((part) => part.data)
+            return SessionBlob.recordRefs(
+              db,
+              { sessionID: event.data.sessionID, messageID: value.id, seq: value.seq },
+              { content },
+            )
+          },
+          { discard: true },
+        )
+      }
+      cursor = rows.at(-1)!.seq
+    }
+  }
+  if (nextSeq > event.durable.seq) yield* Bus.reserveSequence(db, event.data.sessionID, nextSeq - 1)
+  const clearsFork = target.fork_session_id !== null && event.data.sources.includes(target.fork_session_id)
+  yield* setSession(db, event.data.sessionID, {
+    cost: sql`${SessionTable.cost} + ${cost}`,
+    tokens_input: sql`${SessionTable.tokens_input} + ${tokensInput}`,
+    tokens_output: sql`${SessionTable.tokens_output} + ${tokensOutput}`,
+    tokens_reasoning: sql`${SessionTable.tokens_reasoning} + ${tokensReasoning}`,
+    tokens_cache_read: sql`${SessionTable.tokens_cache_read} + ${tokensCacheRead}`,
+    tokens_cache_write: sql`${SessionTable.tokens_cache_write} + ${tokensCacheWrite}`,
+    title: target.title ?? firstSourceTitle ?? null,
+    ...(clearsFork ? { fork_session_id: null, fork_boundary: null } : {}),
+    time_updated: event.created,
+  })
 })
 
 /**
@@ -1096,6 +1239,8 @@ function projectSession(
       return applyUsage(db, event.data.sessionID, event.data)
     case SessionEvent.Forked.type:
       return projectFork(db, repl, event)
+    case SessionEvent.Merged.type:
+      return projectMerge(db, event)
     case SessionEvent.InboxDelivered.type:
       return Effect.gen(function* () {
         const input = yield* SessionInbox.projectDelivered(db, {

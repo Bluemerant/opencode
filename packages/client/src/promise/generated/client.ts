@@ -91,6 +91,8 @@ import type {
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
   ExperimentalSessionExportOutput,
+  ExperimentalSessionMergeInput,
+  ExperimentalSessionMergeOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
@@ -1178,6 +1180,18 @@ export function make(options: ClientOptions) {
               query: { sanitize: input["sanitize"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 500],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        merge: (input: ExperimentalSessionMergeInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionMergeOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/merge`,
+              body: { sessions: input["sessions"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409],
               empty: false,
             },
             requestOptions,

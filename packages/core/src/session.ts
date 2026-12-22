@@ -17,7 +17,7 @@ import { Plugin } from "./plugin/service.js"
 import { PluginHooks } from "./plugin/hooks.js"
 import { Database } from "./database/database.js"
 import { SessionProjector } from "./session/projector.js"
-import { SessionMessageTable } from "./session/sql.js"
+import { SessionMessageTable, SessionInboxTable } from "./session/sql.js"
 import { SessionBlob } from "./session/blob.js"
 import { SessionSchema } from "./session/schema.js"
 import { RelativePath } from "./schema.js"
@@ -38,6 +38,7 @@ import {
   ForkEmptyError,
   InboxConflictError,
   InvalidListCursorError,
+  MergeError,
   MessageDecodeError,
   MessageNotFoundError,
   NotFoundError,
@@ -122,6 +123,7 @@ export {
   ForkEmptyError,
   InboxConflictError,
   InvalidListCursorError,
+  MergeError,
   MessageDecodeError,
   MessageNotFoundError,
   NotFoundError,
@@ -148,6 +150,11 @@ export interface Interface {
   readonly fork: (
     input: ForkInput,
   ) => Effect.Effect<SessionSchema.Info, NotFoundError | MessageNotFoundError | ForkEmptyError>
+  readonly merge: (input: {
+    readonly sessionID: SessionSchema.ID
+    /** Source sessions whose settled conversational history is appended in order. Each source is consumed. */
+    readonly sessions: readonly [SessionSchema.ID, ...SessionSchema.ID[]]
+  }) => Effect.Effect<SessionSchema.Info, NotFoundError | BusyError | MergeError>
   readonly get: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info, NotFoundError>
   readonly environment: (input: {
     readonly sessionID: SessionSchema.ID
@@ -318,6 +325,13 @@ const layer = Layer.effect(
       }).pipe(Effect.orElseSucceed(() => false))
     const isDurableSessionEvent = (item: Bus.LogItem): item is SessionEvent.DurableEvent =>
       Object.hasOwn(SessionEvent.Durable.cases, item.type)
+    const hasAncestor = (sessionID: SessionSchema.ID, ancestorID: SessionSchema.ID): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const session = yield* store.get(sessionID)
+        if (!session?.parentID) return false
+        if (session.parentID === ancestorID) return true
+        return yield* hasAncestor(session.parentID, ancestorID)
+      })
 
     const result = Service.of({
       create: Effect.fn("Session.create")(function* (input) {
@@ -429,6 +443,80 @@ const layer = Layer.effect(
           Effect.catchCause((cause) => Effect.logWarning("fork hook failed", { sessionID, cause })),
         )
         return forked
+      }),
+      merge: Effect.fn("Session.merge")(function* (input) {
+        const target = yield* result.get(input.sessionID)
+        if (input.sessions.length === 0)
+          return yield* new MergeError({ sessionID: target.id, reason: "At least one source session is required" })
+        if (new Set(input.sessions).size !== input.sessions.length)
+          return yield* new MergeError({ sessionID: target.id, reason: "Source sessions must be unique" })
+        if (input.sessions.includes(target.id))
+          return yield* new MergeError({ sessionID: target.id, reason: "Cannot merge a session into itself" })
+        const sources = yield* Effect.forEach(input.sessions, (sessionID) => result.get(sessionID))
+        if (target.revert)
+          return yield* new MergeError({
+            sessionID: target.id,
+            reason: "Target session has a staged revert; clear or commit it before merging",
+          })
+        if (yield* execution.isActive(target.id)) return yield* new BusyError({ sessionID: target.id })
+        yield* Effect.forEach(sources, (source) =>
+          Effect.gen(function* () {
+            if (yield* execution.isActive(source.id)) return yield* new BusyError({ sessionID: source.id })
+            if (source.revert)
+              return yield* new MergeError({
+                sessionID: source.id,
+                reason: `Source session ${source.id} has a staged revert; clear or commit it before merging`,
+              })
+            if (
+              source.location.directory !== target.location.directory ||
+              source.location.workspaceID !== target.location.workspaceID
+            )
+              return yield* new MergeError({
+                sessionID: source.id,
+                reason: `Source session ${source.id} is in a different directory; move it to ${target.location.directory} first`,
+              })
+            const pending = yield* db
+              .select({ id: SessionInboxTable.id })
+              .from(SessionInboxTable)
+              .where(eq(SessionInboxTable.session_id, source.id))
+              .limit(1)
+              .get()
+              .pipe(Effect.orDie)
+            if (pending)
+              return yield* new MergeError({
+                sessionID: source.id,
+                reason: `Source session ${source.id} has pending input; cancel or complete it before merging`,
+              })
+            if (yield* hasAncestor(target.id, source.id))
+              return yield* new MergeError({
+                sessionID: source.id,
+                reason: `Cannot merge ancestor session ${source.id} into its descendant ${target.id}`,
+              })
+          }),
+        )
+        yield* Effect.forEach(
+          sources,
+          (source, index) =>
+            Effect.forEach(
+              sources.slice(index + 1),
+              (other) =>
+                Effect.gen(function* () {
+                  if ((yield* hasAncestor(source.id, other.id)) || (yield* hasAncestor(other.id, source.id)))
+                    return yield* new MergeError({
+                      sessionID: source.id,
+                      reason: `Cannot merge related sessions ${source.id} and ${other.id} together`,
+                    })
+                }),
+              { discard: true },
+            ),
+          { discard: true },
+        )
+        yield* bus.publish(SessionEvent.Merged, { sessionID: target.id, sources: input.sessions })
+        yield* Effect.forEach(input.sessions, (sessionID) => result.remove(sessionID), {
+          concurrency: 1,
+          discard: true,
+        })
+        return yield* result.get(target.id)
       }),
       get: sessions.operations.get,
       environment: Effect.fn("Session.environment")(function* (input) {

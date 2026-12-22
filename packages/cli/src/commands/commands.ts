@@ -494,6 +494,18 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             sessionID: Argument.String("sessionID").pipe(Argument.withDescription("Session ID to delete")),
           },
         }),
+        Spec.make("merge", {
+          description: "Merge one or more sessions into another session and delete the source sessions",
+          params: {
+            sessionID: Argument.String("sessionID").pipe(
+              Argument.withDescription("Session ID to merge into (kept as the updated session)"),
+            ),
+            sources: Argument.String("sources").pipe(
+              Argument.withDescription("Session IDs to merge into the target and delete"),
+              Argument.variadic({ min: 1 }),
+            ),
+          },
+        }),
         Spec.make("export", {
           description: "Export session data as JSON",
           params: {

@@ -97,6 +97,8 @@ import type {
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
   ExperimentalSessionExportOutput,
+  ExperimentalSessionMergeInput,
+  ExperimentalSessionMergeOutput,
   ExperimentalSessionSkillInput,
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
@@ -910,6 +912,14 @@ const EndpointExperimentalSessionExport =
       ),
     )
 
+const EndpointExperimentalSessionMerge = (raw: RawClient["server.session"]) => (input: ExperimentalSessionMergeInput) =>
+  preserveEffect<ExperimentalSessionMergeOutput>()(
+    raw["session.merge"]({ params: { sessionID: input["sessionID"] }, payload: { sessions: input["sessions"] } }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
 const EndpointExperimentalSessionSkill = (raw: RawClient["server.session"]) => (input: ExperimentalSessionSkillInput) =>
   preserveEffect<ExperimentalSessionSkillOutput>()(
     raw["session.skill"]({
@@ -1007,6 +1017,7 @@ const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   stats: EndpointExperimentalSessionStats(raw),
   import: EndpointExperimentalSessionImport(raw),
   export: EndpointExperimentalSessionExport(raw),
+  merge: EndpointExperimentalSessionMerge(raw),
   skill: EndpointExperimentalSessionSkill(raw),
   wait: EndpointExperimentalSessionWait(raw),
   contextUsage: EndpointExperimentalSessionContextUsage(raw),

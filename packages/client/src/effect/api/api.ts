@@ -582,6 +582,15 @@ export type ExperimentalSessionExportOperation<E = never> = (
   input: ExperimentalSessionExportInput,
 ) => Effect.Effect<ExperimentalSessionExportOutput, E>
 
+export type ExperimentalSessionMergeInput = {
+  readonly sessionID: Session.ID
+  readonly sessions: readonly [Session.ID, ...Array<Session.ID>]
+}
+export type ExperimentalSessionMergeOutput = Session.Info
+export type ExperimentalSessionMergeOperation<E = never> = (
+  input: ExperimentalSessionMergeInput,
+) => Effect.Effect<ExperimentalSessionMergeOutput, E>
+
 export type ExperimentalSessionSkillInput = {
   readonly sessionID: Session.ID
   readonly id: Skill.ID
@@ -831,6 +840,20 @@ export type ExperimentalSessionLogOutput =
             readonly boundary: Session.ForkBoundary
             readonly instructions?: { readonly [x: Instruction.Key]: Instruction.Hash } | undefined
             readonly instructionEntries?: InstructionEntry.Snapshot | undefined
+          }
+        }
+      | {
+          readonly id: Event.ID
+          readonly created: number
+          readonly metadata?: { readonly [x: string]: unknown } | undefined
+          readonly type: "session.merged"
+          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
+          readonly location?:
+            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
+            | undefined
+          readonly data: {
+            readonly sessionID: Session.ID
+            readonly sources: readonly [Session.ID, ...Array<Session.ID>]
           }
         }
       | {
@@ -1512,6 +1535,7 @@ export interface ExperimentalSessionApi<E = never> {
   readonly stats: ExperimentalSessionStatsOperation<E>
   readonly import: ExperimentalSessionImportOperation<E>
   readonly export: ExperimentalSessionExportOperation<E>
+  readonly merge: ExperimentalSessionMergeOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
   readonly contextUsage: ExperimentalSessionContextUsageOperation<E>
@@ -2247,6 +2271,7 @@ export type EventSubscribeInput = {
         | "session.usage.updated"
         | "session.deleted"
         | "session.forked"
+        | "session.merged"
         | "session.inbox.delivered"
         | "session.inbox.enqueued"
         | "session.inbox.cancelled"

@@ -64,6 +64,7 @@ const SHOWN = [
   "GET /api/session/{sessionID}",
   "PATCH /api/session/{sessionID}",
   "POST /api/session/{sessionID}/fork",
+  "POST /api/experimental/session/{sessionID}/merge",
   "POST /api/session/{sessionID}/agent",
   "POST /api/session/{sessionID}/model",
   "POST /api/session/{sessionID}/prompt",

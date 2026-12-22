@@ -572,6 +572,15 @@ pub fn experimental_session_export(input: &ExperimentalSessionExportInput) -> Ca
     call
 }
 
+/// `POST /api/experimental/session/:sessionID/merge` (`merge`)
+pub fn experimental_session_merge(input: &ExperimentalSessionMergeInput) -> Call<ExperimentalSessionMergeOutput> {
+    let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 404, 409]);
+    call.path = format!("/api/experimental/session/{}/merge", call.param(&input.session_id));
+    call.object();
+    call.field("sessions", &input.sessions);
+    call
+}
+
 /// `POST /api/experimental/session/:sessionID/skill` (`skill`)
 pub fn experimental_session_skill(input: &ExperimentalSessionSkillInput) -> Call<()> {
     let mut call = Call::new("POST", String::new(), Reply::Empty, 204, &[400, 401, 404, 409, 502]);
@@ -2874,6 +2883,13 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(experimental_session_export(&ExperimentalSessionExportInput {
                 session_id: field(input, "sessionID")?,
                 sanitize: field(input, "sanitize")?,
+            })
+            .cast())
+        })()),
+        "experimental.session.merge" => Some((|| {
+            Ok(experimental_session_merge(&ExperimentalSessionMergeInput {
+                session_id: field(input, "sessionID")?,
+                sessions: field(input, "sessions")?,
             })
             .cast())
         })()),

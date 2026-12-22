@@ -1875,6 +1875,111 @@
         }
       }
     },
+    "/api/experimental/session/{sessionID}/merge": {
+      "post": {
+        "tags": ["session"],
+        "operationId": "experimental.session.merge",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Session.Info"
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SessionBusyError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionBusyErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Append the settled conversational histories of one or more source sessions to this session in order, absorb their usage and delete the source sessions. All sessions must be idle, in the same directory and without staged reverts; ancestor sources, related sources and sources with pending input are rejected.",
+        "summary": "Merge sessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessions": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "$ref": "#/components/schemas/Session.ID"
+                      }
+                    ],
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/components/schemas/Session.ID"
+                    },
+                    "description": "Source session IDs whose settled histories are appended to this session in order. Each source is consumed (deleted) by the merge."
+                  }
+                },
+                "required": ["sessions"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/session/{sessionID}/agent": {
       "post": {
         "tags": ["session"],
@@ -11507,6 +11612,7 @@
                     "session.usage.updated",
                     "session.deleted",
                     "session.forked",
+                    "session.merged",
                     "session.inbox.delivered",
                     "session.inbox.enqueued",
                     "session.inbox.cancelled",
@@ -11624,6 +11730,7 @@
                           "session.usage.updated",
                           "session.deleted",
                           "session.forked",
+                          "session.merged",
                           "session.inbox.delivered",
                           "session.inbox.enqueued",
                           "session.inbox.cancelled",
@@ -28861,6 +28968,9 @@
             "$ref": "#/components/schemas/session.forked"
           },
           {
+            "$ref": "#/components/schemas/session.merged"
+          },
+          {
             "$ref": "#/components/schemas/session.inbox.delivered"
           },
           {
@@ -32239,6 +32349,9 @@
             "$ref": "#/components/schemas/session.forked"
           },
           {
+            "$ref": "#/components/schemas/session.merged"
+          },
+          {
             "$ref": "#/components/schemas/session.inbox.delivered"
           },
           {
@@ -35506,6 +35619,67 @@
               }
             },
             "required": ["sessionID", "delta"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
+      "session.merged": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.merged"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              },
+              "sources": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "$ref": "#/components/schemas/Session.ID"
+                  }
+                ],
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/Session.ID"
+                }
+              }
+            },
+            "required": ["sessionID", "sources"],
             "additionalProperties": false
           }
         },

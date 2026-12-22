@@ -2587,6 +2587,175 @@ describe("SessionProjector", () => {
     }),
   )
 
+  it.effect("merges settled source history, parts, and usage while skipping source control rows", () =>
+    Effect.gen(function* () {
+      const sourceID = Session.ID.make("ses_merge_source")
+      const targetUserID = SessionMessage.ID.make("msg_merge_target_user")
+      const sourceUserID = SessionMessage.ID.make("msg_merge_source_user")
+      const sourceAssistantID = SessionMessage.ID.make("msg_merge_source_assistant")
+      const sourceCompactionID = SessionMessage.ID.make("msg_merge_source_compaction")
+      const sourceIdleID = SessionMessage.ID.make("msg_merge_source_idle")
+      const db = yield* seedSession({
+        title: null,
+        cost: 1,
+        tokens_input: 2,
+        tokens_output: 0,
+        tokens_reasoning: 0,
+        tokens_cache_read: 0,
+        tokens_cache_write: 0,
+        fork_session_id: sourceID,
+        fork_boundary: { type: "through", messageID: targetUserID },
+      })
+      const bus = yield* Bus.Service
+      const store = yield* SessionStore.Service
+      yield* db
+        .insert(SessionTable)
+        .values({
+          id: sourceID,
+          project_id: Project.ID.global,
+          slug: "source",
+          directory: "/project",
+          title: "Source title",
+          version: "test",
+          cost: 2.5,
+          tokens_input: 4,
+          tokens_output: 3,
+          tokens_reasoning: 1,
+          tokens_cache_read: 2,
+          tokens_cache_write: 1,
+        })
+        .run()
+        .pipe(Effect.orDie)
+      const {
+        id: _targetUserID,
+        type: targetUserType,
+        ...targetUserData
+      } = encodeMessage(
+        SessionMessage.User.make({ id: targetUserID, type: "user", text: "target prompt", time: { created } }),
+      )
+      const {
+        id: _sourceUserID,
+        type: sourceUserType,
+        ...sourceUserData
+      } = encodeMessage(
+        SessionMessage.User.make({ id: sourceUserID, type: "user", text: "source prompt", time: { created } }),
+      )
+      const {
+        id: _sourceCompactionID,
+        type: sourceCompactionType,
+        ...sourceCompactionData
+      } = encodeMessage(
+        SessionMessage.CompactionCompleted.make({
+          id: sourceCompactionID,
+          type: "compaction",
+          status: "completed",
+          reason: "manual",
+          summary: "source summary",
+          time: { created },
+        }),
+      )
+      yield* db
+        .insert(SessionMessageTable)
+        .values([
+          {
+            id: targetUserID,
+            session_id: sessionID,
+            type: targetUserType,
+            seq: 1,
+            time_created: 0,
+            data: targetUserData,
+          },
+          {
+            id: sourceUserID,
+            session_id: sourceID,
+            type: sourceUserType,
+            seq: 1,
+            time_created: 0,
+            data: sourceUserData,
+          },
+          { ...assistantRow(sourceAssistantID, 2, { created, completed: created }), session_id: sourceID },
+          {
+            id: sourceCompactionID,
+            session_id: sourceID,
+            type: sourceCompactionType,
+            seq: 3,
+            time_created: 0,
+            data: sourceCompactionData,
+          },
+          { ...idleRow(sourceIdleID, 4, "succeeded"), session_id: sourceID },
+        ])
+        .run()
+        .pipe(Effect.orDie)
+      yield* db
+        .insert(SessionPartTable)
+        .values([
+          {
+            message_id: sourceAssistantID,
+            session_id: sourceID,
+            ordinal: 0,
+            type: "text",
+            call_id: null,
+            time_created: 0,
+            time_updated: 0,
+            data: { type: "text", text: "first part" },
+          },
+          {
+            message_id: sourceAssistantID,
+            session_id: sourceID,
+            ordinal: 1,
+            type: "text",
+            call_id: null,
+            time_created: 0,
+            time_updated: 0,
+            data: { type: "text", text: "second part" },
+          },
+        ])
+        .run()
+        .pipe(Effect.orDie)
+
+      const event = yield* bus.publish(SessionEvent.Merged, { sessionID, sources: [sourceID] })
+      const rows = yield* messageRows(db, sessionID)
+      expect(rows.map((row) => row.seq)).toEqual([1, event.durable.seq, event.durable.seq + 1, event.durable.seq + 2])
+      expect(rows.map((row) => row.type)).toEqual(["user", "user", "assistant", "idle"])
+      const messages = yield* store.messages({ sessionID, order: "asc" })
+      expect(messages).toMatchObject([
+        { id: targetUserID, type: "user", text: "target prompt" },
+        { type: "user", text: "source prompt" },
+        { type: "assistant", content: [{ type: "text", text: "first part" }, { type: "text", text: "second part" }] },
+        { type: "idle", outcome: "succeeded" },
+      ])
+      expect(messages.map((message) => message.id)).not.toContain(sourceUserID)
+      expect(messages.map((message) => message.id)).not.toContain(sourceAssistantID)
+      expect(messages.map((message) => message.id)).not.toContain(sourceCompactionID)
+      expect(
+        yield* db
+          .select({ id: SessionPartTable.message_id, ordinal: SessionPartTable.ordinal })
+          .from(SessionPartTable)
+          .where(eq(SessionPartTable.session_id, sessionID))
+          .orderBy(asc(SessionPartTable.ordinal))
+          .all()
+          .pipe(Effect.orDie),
+      ).toEqual([
+        { id: messages[2]!.id, ordinal: 0 },
+        { id: messages[2]!.id, ordinal: 1 },
+      ])
+      expect(
+        yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie),
+      ).toMatchObject({
+        title: "Source title",
+        cost: 3.5,
+        tokens_input: 6,
+        tokens_output: 3,
+        tokens_reasoning: 1,
+        tokens_cache_read: 2,
+        tokens_cache_write: 1,
+        fork_session_id: null,
+        fork_boundary: null,
+        time_updated: event.created,
+      })
+    }),
+  )
+
   it.effect("forks a settled message whose parts are in session_part with its content", () =>
     Effect.gen(function* () {
       const db = yield* seedSession()

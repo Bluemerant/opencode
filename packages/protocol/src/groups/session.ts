@@ -317,6 +317,26 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
       ),
     )
     .add(
+      HttpApiEndpoint.post("session.merge", "/api/experimental/session/:sessionID/merge", {
+        params: { sessionID: Session.ID },
+        payload: Schema.Struct({
+          sessions: Schema.NonEmptyArray(Session.ID).annotate({
+            description:
+              "Source session IDs whose settled histories are appended to this session in order. Each source is consumed (deleted) by the merge.",
+          }),
+        }),
+        success: Schema.Struct({ data: PublicSessionInfo }),
+        error: [SessionNotFoundError, SessionBusyError, InvalidRequestError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.session.merge",
+          summary: "Merge sessions",
+          description:
+            "Append the settled conversational histories of one or more source sessions to this session in order, absorb their usage and delete the source sessions. All sessions must be idle, in the same directory and without staged reverts; ancestor sources, related sources and sources with pending input are rejected.",
+        }),
+      ),
+    )
+    .add(
       HttpApiEndpoint.post("session.switchAgent", "/api/session/:sessionID/agent", {
         params: { sessionID: Session.ID },
         payload: Schema.Struct({ agent: Agent.ID }),

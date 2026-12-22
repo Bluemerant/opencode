@@ -275,6 +275,23 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.merge",
+        Effect.fnUntraced(function* (ctx) {
+          return {
+            data: yield* session
+              .merge({ sessionID: ctx.params.sessionID, sessions: ctx.payload.sessions })
+              .pipe(
+                Effect.catchTag("Session.NotFoundError", missingSession),
+                Effect.catchTag("Session.BusyError", busySession),
+                Effect.catchTag(
+                  "Session.MergeError",
+                  (error) => new InvalidRequestError({ message: error.message, kind: "merge", field: "sessions" }),
+                ),
+              ),
+          }
+        }),
+      )
+      .handle(
         "session.switchAgent",
         Effect.fnUntraced(function* (ctx) {
           yield* session

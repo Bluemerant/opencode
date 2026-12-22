@@ -128,6 +128,7 @@ describe("public event manifest", () => {
         "session.message.content.updated.1",
         "session.usage.recorded.1",
         "session.forked.2",
+        "session.merged.1",
         "session.inbox.delivered.1",
         "session.inbox.enqueued.1",
         "session.inbox.cancelled.1",

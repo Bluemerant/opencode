@@ -1068,6 +1068,14 @@ export function createData(config: CreateDataInput) {
       case "session.deleted":
         markDeleted(event.data.sessionID)
         return
+      case "session.merged": {
+        const sessionID = event.data.sessionID
+        result.session.invalidate(sessionID)
+        refresh(() => result.session.sync(sessionID))
+        sync.invalidate(`session.message:${sessionID}`)
+        refresh(() => result.session.message.sync(sessionID))
+        return
+      }
       case "session.usage.updated":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, {

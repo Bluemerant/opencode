@@ -1689,6 +1689,16 @@ export type SessionForked = {
   }
 }
 
+export type SessionMerged = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.merged"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: { sessionID: SessionID; sources: [SessionID, ...Array<SessionID>] }
+}
+
 export type SessionInboxDelivered = {
   id: EventID
   created: number
@@ -3501,6 +3511,7 @@ export type SessionEventDurable =
   | SessionUnarchived
   | SessionDeleted
   | SessionForked
+  | SessionMerged
   | SessionInboxDelivered
   | SessionInboxEnqueued
   | SessionInboxCancelled
@@ -3561,6 +3572,7 @@ export type V2Event =
   | SessionUsageUpdated
   | SessionDeleted
   | SessionForked
+  | SessionMerged
   | SessionInboxDelivered
   | SessionInboxEnqueued
   | SessionInboxCancelled
@@ -4622,6 +4634,13 @@ export type ExperimentalSessionExportInput = { readonly sessionID: string; reado
 
 export type ExperimentalSessionExportOutput = { data: SessionTransferData }["data"]
 
+export type ExperimentalSessionMergeInput = {
+  readonly sessionID: string
+  readonly sessions: readonly [string, ...Array<string>]
+}
+
+export type ExperimentalSessionMergeOutput = { data: SessionInfo }["data"]
+
 export type ExperimentalSessionSkillInput = {
   readonly sessionID: string
   readonly id: string
@@ -5229,6 +5248,7 @@ export type EventSubscribeInput = {
         | "session.usage.updated"
         | "session.deleted"
         | "session.forked"
+        | "session.merged"
         | "session.inbox.delivered"
         | "session.inbox.enqueued"
         | "session.inbox.cancelled"

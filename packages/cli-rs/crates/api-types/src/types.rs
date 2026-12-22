@@ -3134,6 +3134,16 @@ pub struct SessionTransferData {
 /// Output of `Client::experimental_session_export`.
 pub type ExperimentalSessionExportOutput = SessionTransferData;
 
+/// Input of `Client::experimental_session_merge`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalSessionMergeInput {
+    pub session_id: SessionID,
+    pub sessions: Vec<SessionID>,
+}
+
+/// Output of `Client::experimental_session_merge`.
+pub type ExperimentalSessionMergeOutput = SessionInfo;
+
 /// Input of `Client::experimental_session_skill`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalSessionSkillInput {
@@ -3889,6 +3899,27 @@ pub struct SessionForked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
     pub data: SessionForkedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionMergedData {
+    #[serde(rename = "sessionID")]
+    pub session_id: SessionID,
+    pub sources: Vec<SessionID>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionMerged {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionMerged,
+    pub durable: SessionCreatedDurable,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionMergedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -4960,6 +4991,7 @@ pub enum SessionEventDurable {
     SessionUnarchived(SessionUnarchived),
     SessionDeleted(SessionDeleted),
     SessionForked(SessionForked),
+    SessionMerged(SessionMerged),
     SessionInboxDelivered(SessionInboxDelivered),
     SessionInboxEnqueued(SessionInboxEnqueued),
     SessionInboxCancelled(SessionInboxCancelled),
@@ -5022,6 +5054,7 @@ impl SessionEventDurable {
             Some("session.unarchived") => raw.variant().map(Self::SessionUnarchived),
             Some("session.deleted") => raw.variant().map(Self::SessionDeleted),
             Some("session.forked") => raw.variant().map(Self::SessionForked),
+            Some("session.merged") => raw.variant().map(Self::SessionMerged),
             Some("session.inbox.delivered") => raw.variant().map(Self::SessionInboxDelivered),
             Some("session.inbox.enqueued") => raw.variant().map(Self::SessionInboxEnqueued),
             Some("session.inbox.cancelled") => raw.variant().map(Self::SessionInboxCancelled),
@@ -5080,6 +5113,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.r#type.as_str(),
             Self::SessionDeleted(value) => value.r#type.as_str(),
             Self::SessionForked(value) => value.r#type.as_str(),
+            Self::SessionMerged(value) => value.r#type.as_str(),
             Self::SessionInboxDelivered(value) => value.r#type.as_str(),
             Self::SessionInboxEnqueued(value) => value.r#type.as_str(),
             Self::SessionInboxCancelled(value) => value.r#type.as_str(),
@@ -5136,6 +5170,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.id.as_str(),
             Self::SessionDeleted(value) => value.id.as_str(),
             Self::SessionForked(value) => value.id.as_str(),
+            Self::SessionMerged(value) => value.id.as_str(),
             Self::SessionInboxDelivered(value) => value.id.as_str(),
             Self::SessionInboxEnqueued(value) => value.id.as_str(),
             Self::SessionInboxCancelled(value) => value.id.as_str(),
@@ -5192,6 +5227,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.created,
             Self::SessionDeleted(value) => value.created,
             Self::SessionForked(value) => value.created,
+            Self::SessionMerged(value) => value.created,
             Self::SessionInboxDelivered(value) => value.created,
             Self::SessionInboxEnqueued(value) => value.created,
             Self::SessionInboxCancelled(value) => value.created,
@@ -5248,6 +5284,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.metadata.as_ref(),
             Self::SessionDeleted(value) => value.metadata.as_ref(),
             Self::SessionForked(value) => value.metadata.as_ref(),
+            Self::SessionMerged(value) => value.metadata.as_ref(),
             Self::SessionInboxDelivered(value) => value.metadata.as_ref(),
             Self::SessionInboxEnqueued(value) => value.metadata.as_ref(),
             Self::SessionInboxCancelled(value) => value.metadata.as_ref(),
@@ -5304,6 +5341,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.durable.aggregate_id.as_str(),
             Self::SessionDeleted(value) => value.durable.aggregate_id.as_str(),
             Self::SessionForked(value) => value.durable.aggregate_id.as_str(),
+            Self::SessionMerged(value) => value.durable.aggregate_id.as_str(),
             Self::SessionInboxDelivered(value) => value.durable.aggregate_id.as_str(),
             Self::SessionInboxEnqueued(value) => value.durable.aggregate_id.as_str(),
             Self::SessionInboxCancelled(value) => value.durable.aggregate_id.as_str(),
@@ -5362,6 +5400,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.durable.seq,
             Self::SessionDeleted(value) => value.durable.seq,
             Self::SessionForked(value) => value.durable.seq,
+            Self::SessionMerged(value) => value.durable.seq,
             Self::SessionInboxDelivered(value) => value.durable.seq,
             Self::SessionInboxEnqueued(value) => value.durable.seq,
             Self::SessionInboxCancelled(value) => value.durable.seq,
@@ -5420,6 +5459,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.durable.version,
             Self::SessionDeleted(value) => value.durable.version,
             Self::SessionForked(value) => value.durable.version,
+            Self::SessionMerged(value) => value.durable.version,
             Self::SessionInboxDelivered(value) => value.durable.version,
             Self::SessionInboxEnqueued(value) => value.durable.version,
             Self::SessionInboxCancelled(value) => value.durable.version,
@@ -5478,6 +5518,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.location.as_ref(),
             Self::SessionDeleted(value) => value.location.as_ref(),
             Self::SessionForked(value) => value.location.as_ref(),
+            Self::SessionMerged(value) => value.location.as_ref(),
             Self::SessionInboxDelivered(value) => value.location.as_ref(),
             Self::SessionInboxEnqueued(value) => value.location.as_ref(),
             Self::SessionInboxCancelled(value) => value.location.as_ref(),
@@ -5534,6 +5575,7 @@ impl SessionEventDurable {
             Self::SessionUnarchived(value) => value.data.session_id.as_str(),
             Self::SessionDeleted(value) => value.data.session_id.as_str(),
             Self::SessionForked(value) => value.data.session_id.as_str(),
+            Self::SessionMerged(value) => value.data.session_id.as_str(),
             Self::SessionInboxDelivered(value) => value.data.session_id.as_str(),
             Self::SessionInboxEnqueued(value) => value.data.session_id.as_str(),
             Self::SessionInboxCancelled(value) => value.data.session_id.as_str(),
@@ -5618,6 +5660,7 @@ impl SessionLogItem {
             | Some("session.unarchived")
             | Some("session.deleted")
             | Some("session.forked")
+            | Some("session.merged")
             | Some("session.inbox.delivered")
             | Some("session.inbox.enqueued")
             | Some("session.inbox.cancelled")
@@ -10267,6 +10310,7 @@ pub enum V2Event {
     SessionUsageUpdated(SessionUsageUpdated),
     SessionDeleted(SessionDeleted),
     SessionForked(SessionForked),
+    SessionMerged(SessionMerged),
     SessionInboxDelivered(SessionInboxDelivered),
     SessionInboxEnqueued(SessionInboxEnqueued),
     SessionInboxCancelled(SessionInboxCancelled),
@@ -10389,6 +10433,7 @@ impl V2Event {
             Some("session.usage.updated") => raw.variant().map(Self::SessionUsageUpdated),
             Some("session.deleted") => raw.variant().map(Self::SessionDeleted),
             Some("session.forked") => raw.variant().map(Self::SessionForked),
+            Some("session.merged") => raw.variant().map(Self::SessionMerged),
             Some("session.inbox.delivered") => raw.variant().map(Self::SessionInboxDelivered),
             Some("session.inbox.enqueued") => raw.variant().map(Self::SessionInboxEnqueued),
             Some("session.inbox.cancelled") => raw.variant().map(Self::SessionInboxCancelled),
@@ -10507,6 +10552,7 @@ impl V2Event {
             Self::SessionUsageUpdated(value) => value.r#type.as_str(),
             Self::SessionDeleted(value) => value.r#type.as_str(),
             Self::SessionForked(value) => value.r#type.as_str(),
+            Self::SessionMerged(value) => value.r#type.as_str(),
             Self::SessionInboxDelivered(value) => value.r#type.as_str(),
             Self::SessionInboxEnqueued(value) => value.r#type.as_str(),
             Self::SessionInboxCancelled(value) => value.r#type.as_str(),
@@ -10623,6 +10669,7 @@ impl V2Event {
             Self::SessionUsageUpdated(value) => value.id.as_str(),
             Self::SessionDeleted(value) => value.id.as_str(),
             Self::SessionForked(value) => value.id.as_str(),
+            Self::SessionMerged(value) => value.id.as_str(),
             Self::SessionInboxDelivered(value) => value.id.as_str(),
             Self::SessionInboxEnqueued(value) => value.id.as_str(),
             Self::SessionInboxCancelled(value) => value.id.as_str(),
@@ -10739,6 +10786,7 @@ impl V2Event {
             Self::SessionUsageUpdated(value) => Some(value.created),
             Self::SessionDeleted(value) => Some(value.created),
             Self::SessionForked(value) => Some(value.created),
+            Self::SessionMerged(value) => Some(value.created),
             Self::SessionInboxDelivered(value) => Some(value.created),
             Self::SessionInboxEnqueued(value) => Some(value.created),
             Self::SessionInboxCancelled(value) => Some(value.created),
@@ -10854,6 +10902,7 @@ impl V2Event {
             Self::SessionUsageUpdated(value) => value.metadata.as_ref(),
             Self::SessionDeleted(value) => value.metadata.as_ref(),
             Self::SessionForked(value) => value.metadata.as_ref(),
+            Self::SessionMerged(value) => value.metadata.as_ref(),
             Self::SessionInboxDelivered(value) => value.metadata.as_ref(),
             Self::SessionInboxEnqueued(value) => value.metadata.as_ref(),
             Self::SessionInboxCancelled(value) => value.metadata.as_ref(),
@@ -10961,6 +11010,7 @@ impl V2Event {
             Self::SessionUnarchived(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionDeleted(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionForked(value) => Some(value.durable.aggregate_id.as_str()),
+            Self::SessionMerged(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionInboxDelivered(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionInboxEnqueued(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionInboxCancelled(value) => Some(value.durable.aggregate_id.as_str()),
@@ -11077,6 +11127,7 @@ impl V2Event {
             Self::SessionUnarchived(value) => Some(value.durable.seq),
             Self::SessionDeleted(value) => Some(value.durable.seq),
             Self::SessionForked(value) => Some(value.durable.seq),
+            Self::SessionMerged(value) => Some(value.durable.seq),
             Self::SessionInboxDelivered(value) => Some(value.durable.seq),
             Self::SessionInboxEnqueued(value) => Some(value.durable.seq),
             Self::SessionInboxCancelled(value) => Some(value.durable.seq),
@@ -11193,6 +11244,7 @@ impl V2Event {
             Self::SessionUnarchived(value) => Some(value.durable.version),
             Self::SessionDeleted(value) => Some(value.durable.version),
             Self::SessionForked(value) => Some(value.durable.version),
+            Self::SessionMerged(value) => Some(value.durable.version),
             Self::SessionInboxDelivered(value) => Some(value.durable.version),
             Self::SessionInboxEnqueued(value) => Some(value.durable.version),
             Self::SessionInboxCancelled(value) => Some(value.durable.version),
@@ -11320,6 +11372,7 @@ pub enum EventKind {
     SessionUsageUpdated,
     SessionDeleted,
     SessionForked,
+    SessionMerged,
     SessionInboxDelivered,
     SessionInboxEnqueued,
     SessionInboxCancelled,
@@ -11413,7 +11466,7 @@ pub enum EventKind {
 
 impl EventKind {
     /// How many kinds there are, `Unknown` included.
-    pub const COUNT: usize = 110;
+    pub const COUNT: usize = 111;
 
     /// The kind an event whose `type` is `tag` decodes to.
     pub fn from_tag(tag: &str) -> Self {
@@ -11439,6 +11492,7 @@ impl EventKind {
             "session.usage.updated" => Self::SessionUsageUpdated,
             "session.deleted" => Self::SessionDeleted,
             "session.forked" => Self::SessionForked,
+            "session.merged" => Self::SessionMerged,
             "session.inbox.delivered" => Self::SessionInboxDelivered,
             "session.inbox.enqueued" => Self::SessionInboxEnqueued,
             "session.inbox.cancelled" => Self::SessionInboxCancelled,
@@ -11562,6 +11616,7 @@ impl V2Event {
             Self::SessionUsageUpdated(_) => EventKind::SessionUsageUpdated,
             Self::SessionDeleted(_) => EventKind::SessionDeleted,
             Self::SessionForked(_) => EventKind::SessionForked,
+            Self::SessionMerged(_) => EventKind::SessionMerged,
             Self::SessionInboxDelivered(_) => EventKind::SessionInboxDelivered,
             Self::SessionInboxEnqueued(_) => EventKind::SessionInboxEnqueued,
             Self::SessionInboxCancelled(_) => EventKind::SessionInboxCancelled,
@@ -15925,7 +15980,7 @@ pub mod tag {
         SessionIdle = "session.idle", SessionInboxCancelled = "session.inbox.cancelled",
         SessionInboxDelivered = "session.inbox.delivered",
         SessionInboxDeliveryChanged = "session.inbox.delivery.changed", SessionInboxEnqueued = "session.inbox.enqueued",
-        SessionInstructionsUpdated = "session.instructions.updated",
+        SessionInstructionsUpdated = "session.instructions.updated", SessionMerged = "session.merged",
         SessionMessageContentUpdated = "session.message.content.updated",
         SessionMetadataUpdated = "session.metadata.updated", SessionModelSelected = "session.model.selected",
         SessionMoved = "session.moved", SessionPermissions = "session.permissions",
