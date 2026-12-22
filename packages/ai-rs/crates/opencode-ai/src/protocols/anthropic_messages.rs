@@ -3233,9 +3233,19 @@ impl ParserState {
         let mut reasoning_ends = Vec::new();
         let mut text_ends = Vec::new();
 
+        let incomplete = self.pending_finish.as_ref().is_some_and(|pf| {
+            matches!(
+                pf.finish.reason,
+                FinishReason::Length | FinishReason::ContentFilter | FinishReason::Error
+            )
+        });
         for (_, block) in remaining {
             match block {
-                OpenBlock::Tool(tool) => tool_events.extend(self.finish_tool(tool)?),
+                OpenBlock::Tool(tool) => {
+                    if !incomplete {
+                        tool_events.extend(self.finish_tool(tool)?);
+                    }
+                }
                 OpenBlock::Reasoning { id, signature } => {
                     let native = signature.map(|sig| {
                         let mut m = Map::new();

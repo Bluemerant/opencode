@@ -1323,6 +1323,33 @@ async fn maps_finish_reasons_refusal_details_nullable_usage_and_streamed_tools()
         assert_eq!(r.finish.detail.as_deref(), expected_detail);
     }
 
+    // Unclosed tool calls are discarded on max_tokens and refusal stops while keeping empty thinking signatures
+    for (raw, expected) in [
+        ("max_tokens", FinishReason::Length),
+        ("refusal", FinishReason::ContentFilter),
+    ] {
+        let body = sse_events(&[
+            json!({ "type": "message_start", "message": { "usage": { "input_tokens": 5 } } }),
+            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "thinking", "thinking": "", "signature": "" } }),
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "thinking_delta", "thinking": "" } }),
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "signature_delta", "signature": "sig_empty" } }),
+            json!({ "type": "content_block_stop", "index": 0 }),
+            json!({ "type": "content_block_start", "index": 1, "content_block": { "type": "tool_use", "id": "call_cut", "name": "lookup", "input": {} } }),
+            json!({ "type": "message_delta", "delta": { "stop_reason": raw }, "usage": { "output_tokens": 3 } }),
+            json!({ "type": "message_stop" }),
+        ]);
+        let (client, _) = client_with_sse(body);
+        let r = client.generate(base_request()).await.unwrap();
+        assert_eq!(r.finish.reason, expected);
+        assert!(
+            !r.message
+                .content
+                .iter()
+                .any(|p| matches!(p, AssistantContentPart::ToolCall(_)))
+        );
+        assert_eq!(r.message.content.len(), 1);
+    }
+
     // model_context_window_exceeded -> Length, pause_turn -> Stop
     for (raw, expected) in [
         ("model_context_window_exceeded", FinishReason::Length),

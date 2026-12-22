@@ -1360,7 +1360,14 @@ const onMessageDelta = (
 const onMessageStop = Effect.fnUntraced(function* (state: ParserState) {
   if (Object.keys(state.compactions).length)
     return yield* ProviderShared.eventError(ADAPTER, "Response ended with an incomplete compaction block")
-  const result = yield* ToolStream.finishAll(ADAPTER, state.tools)
+  // Discard tool calls left open without `content_block_stop` on an early stop so truncated inputs never execute.
+  const incomplete =
+    state.pendingFinish?.reason === "length" ||
+    state.pendingFinish?.reason === "content-filter" ||
+    state.pendingFinish?.reason === "error"
+  const result = incomplete
+    ? { tools: ToolStream.empty<number>(), events: NO_EVENTS }
+    : yield* ToolStream.finishAll(ADAPTER, state.tools)
   const events: StreamEvent[] = []
   const lifecycle = result.events.length ? Lifecycle.start(state.lifecycle) : state.lifecycle
   events.push(...result.events)
