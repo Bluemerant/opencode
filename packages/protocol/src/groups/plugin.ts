@@ -1,6 +1,5 @@
 import { Location } from "@opencode/schema/location"
 import { Plugin } from "@opencode/schema/plugin"
-import { RelativePath } from "@opencode/schema/schema"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { FileNotFoundError, InvalidRequestError, PluginNotFoundError, ServiceUnavailableError } from "../errors.js"
@@ -41,18 +40,16 @@ export const PluginGroup = HttpApiGroup.make("server.plugin")
       ),
   )
   .add(
-    HttpApiEndpoint.get("plugin.gui.file.list", "/api/experimental/plugin/gui/file/list", {
-      query: Schema.Struct({
-        ...LocationQuery.fields,
-        id: Plugin.ID,
-      }),
+    HttpApiEndpoint.get("plugin.gui.files", "/api/experimental/plugin/:pluginID/gui/files", {
+      params: { pluginID: Plugin.ID },
+      query: LocationQuery,
       success: Location.response(Schema.Array(Plugin.GuiFile)),
       error: [InvalidRequestError, PluginNotFoundError],
     })
       .annotateMerge(locationQueryOpenApi)
       .annotateMerge(
         OpenApi.annotations({
-          identifier: "experimental.plugin.gui.file.list",
+          identifier: "experimental.plugin.gui.files",
           summary: "List plugin GUI files",
           description:
             "List kept files inside an active plugin's Psychoscript `./gui-experimental` folder with their byte sizes. Experimental: may change without compatibility guarantees.",
@@ -61,19 +58,16 @@ export const PluginGroup = HttpApiGroup.make("server.plugin")
       ),
   )
   .add(
-    HttpApiEndpoint.get("plugin.gui.file.read", "/api/experimental/plugin/gui/file/read", {
-      query: Schema.Struct({
-        ...LocationQuery.fields,
-        id: Plugin.ID,
-        path: RelativePath,
-      }),
+    HttpApiEndpoint.get("plugin.gui.file", "/api/experimental/plugin/:pluginID/gui/file/*", {
+      params: { pluginID: Plugin.ID },
+      query: LocationQuery,
       success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
       error: [PluginNotFoundError, FileNotFoundError],
     })
       .annotateMerge(locationQueryOpenApi)
       .annotateMerge(
         OpenApi.annotations({
-          identifier: "experimental.plugin.gui.file.read",
+          identifier: "experimental.plugin.gui.file",
           summary: "Read plugin GUI file",
           description:
             "Stream one file from an active plugin's Psychoscript `./gui-experimental` folder with ETag, Last-Modified, and single-range HTTP Range support (206 Partial Content, 304 Not Modified, and 416 Range Not Satisfiable). Experimental: may change without compatibility guarantees.",

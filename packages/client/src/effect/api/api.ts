@@ -3,10 +3,10 @@ import type { Effect, Stream } from "effect"
 import type { Location } from "@opencode/schema/location"
 import type { Agent } from "@opencode/schema/agent"
 import type { Plugin } from "@opencode/schema/plugin"
-import type { RelativePath } from "@opencode/schema/schema"
 import type { Session } from "@opencode/schema/session"
 import type { AbsolutePath } from "@opencode/schema/schema"
 import type { Project } from "@opencode/schema/project"
+import type { RelativePath } from "@opencode/schema/schema"
 import type { Model } from "@opencode/schema/model"
 import type { Permission } from "@opencode/schema/permission"
 import type { SessionMessage } from "@opencode/schema/session-message"
@@ -135,35 +135,20 @@ export interface PluginApi<E = never> {
   readonly update: PluginUpdateOperation<E>
 }
 
-export type ExperimentalPluginGuiFileListInput = {
+export type ExperimentalPluginGuiFilesInput = {
+  readonly pluginID: Plugin.ID
   readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly id: Plugin.ID
 }
-export type ExperimentalPluginGuiFileListOutput = {
+export type ExperimentalPluginGuiFilesOutput = {
   readonly location: Location.PublicRef
   readonly data: ReadonlyArray<Plugin.GuiFile>
 }
-export type ExperimentalPluginGuiFileListOperation<E = never> = (
-  input: ExperimentalPluginGuiFileListInput,
-) => Effect.Effect<ExperimentalPluginGuiFileListOutput, E>
-
-export type ExperimentalPluginGuiFileReadInput = {
-  readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly id: Plugin.ID
-  readonly path: RelativePath
-}
-export type ExperimentalPluginGuiFileReadOutput = globalThis.Uint8Array
-export type ExperimentalPluginGuiFileReadOperation<E = never> = (
-  input: ExperimentalPluginGuiFileReadInput,
-) => Effect.Effect<ExperimentalPluginGuiFileReadOutput, E>
+export type ExperimentalPluginGuiFilesOperation<E = never> = (
+  input: ExperimentalPluginGuiFilesInput,
+) => Effect.Effect<ExperimentalPluginGuiFilesOutput, E>
 
 export interface ExperimentalPluginApi<E = never> {
-  readonly gui: {
-    readonly file: {
-      readonly list: ExperimentalPluginGuiFileListOperation<E>
-      readonly read: ExperimentalPluginGuiFileReadOperation<E>
-    }
-  }
+  readonly gui: { readonly files: ExperimentalPluginGuiFilesOperation<E> }
 }
 
 export type SessionListInput = {

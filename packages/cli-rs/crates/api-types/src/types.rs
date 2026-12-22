@@ -584,11 +584,11 @@ pub struct PluginUpdateInput {
     pub targets: Vec<String>,
 }
 
-/// Input of `Client::experimental_plugin_gui_file_list`.
+/// Input of `Client::experimental_plugin_gui_files`.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct ExperimentalPluginGuiFileListInput {
+pub struct ExperimentalPluginGuiFilesInput {
+    pub plugin_id: PluginID,
     pub location: Option<LocationQueryInput>,
-    pub id: PluginID,
 }
 
 string_type!(RelativePath, "`RelativePath`");
@@ -600,17 +600,17 @@ pub struct PluginGuiFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ExperimentalPluginGuiFileListOutput {
+pub struct ExperimentalPluginGuiFilesOutput {
     pub location: LocationPublicRef,
     pub data: Vec<PluginGuiFile>,
 }
 
-/// Input of `Client::experimental_plugin_gui_file_read`.
+/// Input of `Client::experimental_plugin_gui_file`.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct ExperimentalPluginGuiFileReadInput {
+pub struct ExperimentalPluginGuiFileInput {
+    pub plugin_id: PluginID,
     pub location: Option<LocationQueryInput>,
-    pub id: PluginID,
-    pub path: RelativePath,
+    pub path: String,
 }
 
 literal_enum! {

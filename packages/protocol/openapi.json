@@ -672,11 +672,19 @@
         "summary": "Read plugin GUI manifest"
       }
     },
-    "/api/experimental/plugin/gui/file/list": {
+    "/api/experimental/plugin/{pluginID}/gui/files": {
       "get": {
         "tags": ["experimental"],
-        "operationId": "experimental.plugin.gui.file.list",
+        "operationId": "experimental.plugin.gui.files",
         "parameters": [
+          {
+            "name": "pluginID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Plugin.ID"
+            },
+            "required": true
+          },
           {
             "name": "location",
             "in": "query",
@@ -699,14 +707,6 @@
             },
             "required": false,
             "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
-          },
-          {
-            "name": "id",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/Plugin.ID"
-            },
-            "required": true
           }
         ],
         "security": [],
@@ -776,11 +776,19 @@
         "summary": "List plugin GUI files"
       }
     },
-    "/api/experimental/plugin/gui/file/read": {
+    "/api/experimental/plugin/{pluginID}/gui/file/*": {
       "get": {
         "tags": ["experimental"],
-        "operationId": "experimental.plugin.gui.file.read",
+        "operationId": "experimental.plugin.gui.file",
         "parameters": [
+          {
+            "name": "pluginID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Plugin.ID"
+            },
+            "required": true
+          },
           {
             "name": "location",
             "in": "query",
@@ -803,22 +811,6 @@
             },
             "required": false,
             "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
-          },
-          {
-            "name": "id",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/Plugin.ID"
-            },
-            "required": true
-          },
-          {
-            "name": "path",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/RelativePath"
-            },
-            "required": true
           }
         ],
         "security": [],

@@ -203,7 +203,7 @@ pub fn parse_plugin_gui(v: &Value) -> Option<PluginGuiDescriptor> {
     Some(PluginGuiDescriptor { directory, manifest, revision, options })
 }
 
-/// Parses a `GET /api/experimental/plugin/gui/file/list` response (`{ location, data: [{ path, bytes }] }`).
+/// Parses a `GET /api/experimental/plugin/:pluginID/gui/files` response (`{ location, data: [{ path, bytes }] }`).
 pub fn parse_plugin_gui_files(v: &Value) -> Option<Vec<(String, u64)>> {
     let arr = v.get("data").and_then(Value::as_array).or_else(|| v.as_array())?;
     let mut out = Vec::with_capacity(arr.len());

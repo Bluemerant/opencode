@@ -24,10 +24,8 @@ import type {
   PluginCheckOutput,
   PluginUpdateInput,
   PluginUpdateOutput,
-  ExperimentalPluginGuiFileListInput,
-  ExperimentalPluginGuiFileListOutput,
-  ExperimentalPluginGuiFileReadInput,
-  ExperimentalPluginGuiFileReadOutput,
+  ExperimentalPluginGuiFilesInput,
+  ExperimentalPluginGuiFilesOutput,
   SessionListInput,
   SessionListOutput,
   SessionCreateInput,
@@ -516,24 +514,16 @@ const adaptGroupPlugin = (raw: RawClient["server.plugin"]) => ({
   update: EndpointPluginUpdate(raw),
 })
 
-const EndpointExperimentalPluginGuiFileList =
-  (raw: RawClient["server.plugin"]) => (input: ExperimentalPluginGuiFileListInput) =>
-    preserveEffect<ExperimentalPluginGuiFileListOutput>()(
-      raw["plugin.gui.file.list"]({ query: { location: input["location"], id: input["id"] } }).pipe(
+const EndpointExperimentalPluginGuiFiles =
+  (raw: RawClient["server.plugin"]) => (input: ExperimentalPluginGuiFilesInput) =>
+    preserveEffect<ExperimentalPluginGuiFilesOutput>()(
+      raw["plugin.gui.files"]({ params: { pluginID: input["pluginID"] }, query: { location: input["location"] } }).pipe(
         Effect.mapError(mapClientError),
       ),
     )
 
-const EndpointExperimentalPluginGuiFileRead =
-  (raw: RawClient["server.plugin"]) => (input: ExperimentalPluginGuiFileReadInput) =>
-    preserveEffect<ExperimentalPluginGuiFileReadOutput>()(
-      raw["plugin.gui.file.read"]({
-        query: { location: input["location"], id: input["id"], path: input["path"] },
-      }).pipe(Effect.mapError(mapClientError)),
-    )
-
 const adaptGroupExperimentalPlugin = (raw: RawClient["server.plugin"]) => ({
-  gui: { file: { list: EndpointExperimentalPluginGuiFileList(raw), read: EndpointExperimentalPluginGuiFileRead(raw) } },
+  gui: { files: EndpointExperimentalPluginGuiFiles(raw) },
 })
 
 const EndpointSessionList = (raw: RawClient["server.session"]) => (input?: SessionListInput) =>

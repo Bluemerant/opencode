@@ -204,13 +204,13 @@ impl Server {
         }
     }
 
-    /// `GET /api/experimental/plugin/gui/file/list?id=<id>`: lists kept files and byte sizes.
+    /// `GET /api/experimental/plugin/:pluginID/gui/files`: lists kept files and byte sizes.
     pub async fn plugin_gui_files(
         &self,
         dir: Option<&str>,
         id: &str,
     ) -> Result<PluginEndpoint<Option<Vec<(String, u64)>>>, WireError> {
-        let path = with_location_query(&format!("/api/experimental/plugin/gui/file/list?id={}", encode_component(id)), dir);
+        let path = with_location_query(&format!("/api/experimental/plugin/{}/gui/files", encode_component(id)), dir);
         match self.get_ready(&path).await {
             Ok(v) => match parse_plugin_gui_files(&v) {
                 Some(files) => Ok(PluginEndpoint::Supported(Some(files))),
@@ -226,7 +226,7 @@ impl Server {
         }
     }
 
-    /// `GET /api/experimental/plugin/gui/file/read?id=<id>&path=<rel>`: streams raw file bytes.
+    /// `GET /api/experimental/plugin/:pluginID/gui/file/*`: streams raw file bytes.
     pub async fn plugin_gui_file(
         &self,
         dir: Option<&str>,
@@ -234,11 +234,8 @@ impl Server {
         rel_path: &str,
         limit: u64,
     ) -> Result<Vec<u8>, WireError> {
-        let base = format!(
-            "/api/experimental/plugin/gui/file/read?id={}&path={}",
-            encode_component(id),
-            encode_component(rel_path),
-        );
+        let encoded_path = rel_path.split('/').map(encode_component).collect::<Vec<_>>().join("/");
+        let base = format!("/api/experimental/plugin/{}/gui/file/{encoded_path}", encode_component(id));
         self.get_bytes_with_limit(&with_location_query(&base, dir), limit).await
     }
 

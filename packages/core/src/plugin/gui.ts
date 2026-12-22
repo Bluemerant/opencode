@@ -83,7 +83,7 @@ async function walkGuiFiles(
       if (!isFile) continue
       const rel = path.relative(rootDir, full).replaceAll("\\", "/")
       if (!isKeptGuiFile(rel)) continue
-      if (entry.isSymbolicLink() && !isKeptGuiFile(path.relative(rootDir, resolved).replaceAll("\\", "/"))) continue
+      if (entry.isSymbolicLink() && hasSkippedSegment(path.relative(rootDir, resolved).replaceAll("\\", "/"))) continue
       if (entries.length >= MAX_GUI_FILES) {
         state.error = `plugin folder exceeds ${MAX_GUI_FILES} file limit`
         return
@@ -125,7 +125,7 @@ export async function resolveGuiFile(
   const resolved = await realpath(path.join(root, rel)).catch(() => undefined)
   if (!resolved || !FSUtil.contains(root, resolved)) return undefined
   const canonRel = path.relative(root, resolved).replaceAll("\\", "/")
-  if (!isKeptGuiFile(canonRel)) return undefined
+  if (hasSkippedSegment(canonRel)) return undefined
   const info = await stat(resolved).catch(() => undefined)
   if (!info || !info.isFile()) return undefined
   return { path: resolved, size: info.size, mtimeMs: info.mtimeMs }

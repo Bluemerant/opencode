@@ -98,28 +98,26 @@ pub fn plugin_update(input: &PluginUpdateInput) -> Call<()> {
     call
 }
 
-/// `GET /api/experimental/plugin/gui/file/list` (`gui.file.list`)
-pub fn experimental_plugin_gui_file_list(
-    input: &ExperimentalPluginGuiFileListInput,
-) -> Call<ExperimentalPluginGuiFileListOutput> {
-    let mut call =
-        Call::new("GET", "/api/experimental/plugin/gui/file/list".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+/// `GET /api/experimental/plugin/:pluginID/gui/files` (`gui.files`)
+pub fn experimental_plugin_gui_files(
+    input: &ExperimentalPluginGuiFilesInput,
+) -> Call<ExperimentalPluginGuiFilesOutput> {
+    let mut call = Call::new("GET", String::new(), Reply::Json, 200, &[400, 401, 404]);
+    call.path = format!("/api/experimental/plugin/{}/gui/files", call.param(&input.plugin_id));
     if let Some(value) = &input.location {
         call.query("location", value);
     }
-    call.query("id", &input.id);
     call
 }
 
-/// `GET /api/experimental/plugin/gui/file/read` (`gui.file.read`)
-pub fn experimental_plugin_gui_file_read(input: &ExperimentalPluginGuiFileReadInput) -> Call<bytes::Bytes> {
-    let mut call =
-        Call::new("GET", "/api/experimental/plugin/gui/file/read".to_owned(), Reply::Binary, 200, &[400, 401, 404]);
+/// `GET /api/experimental/plugin/:pluginID/gui/file/*` (`gui.file`)
+pub fn experimental_plugin_gui_file(input: &ExperimentalPluginGuiFileInput) -> Call<bytes::Bytes> {
+    let mut call = Call::new("GET", String::new(), Reply::Binary, 200, &[400, 401, 404]);
+    call.path =
+        format!("/api/experimental/plugin/{}/gui/file/{}", call.param(&input.plugin_id), path_wildcard(&input.path));
     if let Some(value) = &input.location {
         call.query("location", value);
     }
-    call.query("id", &input.id);
-    call.query("path", &input.path);
     call
 }
 
@@ -2654,17 +2652,17 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
-        "experimental.plugin.gui.file.list" => Some((|| {
-            Ok(experimental_plugin_gui_file_list(&ExperimentalPluginGuiFileListInput {
+        "experimental.plugin.gui.files" => Some((|| {
+            Ok(experimental_plugin_gui_files(&ExperimentalPluginGuiFilesInput {
+                plugin_id: field(input, "pluginID")?,
                 location: field(input, "location")?,
-                id: field(input, "id")?,
             })
             .cast())
         })()),
-        "experimental.plugin.gui.file.read" => Some((|| {
-            Ok(experimental_plugin_gui_file_read(&ExperimentalPluginGuiFileReadInput {
+        "experimental.plugin.gui.file" => Some((|| {
+            Ok(experimental_plugin_gui_file(&ExperimentalPluginGuiFileInput {
+                plugin_id: field(input, "pluginID")?,
                 location: field(input, "location")?,
-                id: field(input, "id")?,
                 path: field(input, "path")?,
             })
             .cast())

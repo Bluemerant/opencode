@@ -4081,20 +4081,20 @@ export type PluginUpdateInput = {
 
 export type PluginUpdateOutput = void
 
-export type ExperimentalPluginGuiFileListInput = {
+export type ExperimentalPluginGuiFilesInput = {
+  readonly pluginID: string
   readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly id: string
 }
 
-export type ExperimentalPluginGuiFileListOutput = { location: LocationPublicRef; data: Array<PluginGuiFile> }
+export type ExperimentalPluginGuiFilesOutput = { location: LocationPublicRef; data: Array<PluginGuiFile> }
 
-export type ExperimentalPluginGuiFileReadInput = {
+export type ExperimentalPluginGuiFileInput = {
+  readonly pluginID: string
   readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly id: string
   readonly path: string
 }
 
-export type ExperimentalPluginGuiFileReadOutput = globalThis.Uint8Array
+export type ExperimentalPluginGuiFileOutput = globalThis.Uint8Array
 
 export type SessionListInput = {
   readonly limit?: number | undefined

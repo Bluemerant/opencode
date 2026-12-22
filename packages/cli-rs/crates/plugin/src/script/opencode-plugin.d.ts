@@ -5393,20 +5393,18 @@ declare module "opencode:plugin" {
       }
       plugin: {
         gui: {
-          file: {
-            list: (input: {
-              location?: { directory?: string }
-              id: string
-            }) => Promise<{
-              location: LocationPublicRef
-              data: PluginGuiFile[]
-            }>
-            read: (input: {
-              location?: { directory?: string }
-              id: string
-              path: string
-            }) => Promise<string>
-          }
+          file: (input: {
+            pluginID: string
+            location?: { directory?: string }
+            path: string
+          }) => Promise<string>
+          files: (input: {
+            pluginID: string
+            location?: { directory?: string }
+          }) => Promise<{
+            location: LocationPublicRef
+            data: PluginGuiFile[]
+          }>
         }
       }
       push: {

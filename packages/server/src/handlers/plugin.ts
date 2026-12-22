@@ -51,22 +51,25 @@ export const PluginHandler = HttpApiBuilder.group(Api, "server.plugin", (handler
       }),
     )
     .handle("plugin.gui", (ctx) => response(requireGui(ctx.query.id)))
-    .handle("plugin.gui.file.list", (ctx) =>
+    .handle("plugin.gui.files", (ctx) =>
       response(
         Effect.gen(function* () {
-          const bundle = yield* requireGui(ctx.query.id)
+          const bundle = yield* requireGui(ctx.params.pluginID)
           const listed = yield* Effect.promise(() => listGuiFiles(bundle.directory))
           if ("error" in listed) return yield* new InvalidRequestError({ message: listed.error })
           return listed.files
         }),
       ),
     )
-    .handleRaw("plugin.gui.file.read", (ctx) =>
+    .handleRaw("plugin.gui.file", (ctx) =>
       Effect.gen(function* () {
-        const bundle = yield* requireGui(ctx.query.id)
-        const entry = yield* Effect.promise(() => resolveGuiFile(bundle.directory, ctx.query.path))
-        if (!entry)
-          return yield* new FileNotFoundError({ path: ctx.query.path, message: `File not found: ${ctx.query.path}` })
+        const bundle = yield* requireGui(ctx.params.pluginID)
+        // The path after /api/experimental/plugin/<pluginID>/gui/file/.
+        const raw = new URL(ctx.request.url, "http://localhost").pathname.split("/").slice(7).join("/")
+        const notFound = new FileNotFoundError({ path: raw, message: `File not found: ${raw}` })
+        const rel = yield* Effect.try({ try: () => decodeURIComponent(raw), catch: () => notFound })
+        const entry = yield* Effect.promise(() => resolveGuiFile(bundle.directory, rel))
+        if (!entry) return yield* notFound
         const mime = FSUtil.mimeType(entry.path)
         return serveFile(
           ctx.request,
@@ -76,7 +79,7 @@ export const PluginHandler = HttpApiBuilder.group(Api, "server.plugin", (handler
             mtime: entry.mtimeMs > 0 ? Option.some(new Date(entry.mtimeMs)) : Option.none(),
             stream: (options) => streamLocalFile(entry.path, options),
           },
-          ContentHeaders.download({ path: ctx.query.path, mime }),
+          ContentHeaders.download({ path: rel, mime }),
         )
       }),
     )

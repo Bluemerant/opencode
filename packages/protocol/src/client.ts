@@ -119,6 +119,7 @@ export const effectOmitEndpoints = new Set([
   "media.get",
   "artifacts.view",
   "skill.file",
+  "plugin.gui.file",
   "pty.connect",
   "persistentPty.connect",
   "mcp.client",

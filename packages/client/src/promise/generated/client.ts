@@ -18,10 +18,10 @@ import type {
   PluginCheckOutput,
   PluginUpdateInput,
   PluginUpdateOutput,
-  ExperimentalPluginGuiFileListInput,
-  ExperimentalPluginGuiFileListOutput,
-  ExperimentalPluginGuiFileReadInput,
-  ExperimentalPluginGuiFileReadOutput,
+  ExperimentalPluginGuiFilesInput,
+  ExperimentalPluginGuiFilesOutput,
+  ExperimentalPluginGuiFileInput,
+  ExperimentalPluginGuiFileOutput,
   SessionListInput,
   SessionListOutput,
   SessionCreateInput,
@@ -693,33 +693,31 @@ export function make(options: ClientOptions) {
     experimental: {
       plugin: {
         gui: {
-          file: {
-            list: (input: ExperimentalPluginGuiFileListInput, requestOptions?: RequestOptions) =>
-              request<ExperimentalPluginGuiFileListOutput>(
-                {
-                  method: "GET",
-                  path: `/api/experimental/plugin/gui/file/list`,
-                  query: { location: input["location"], id: input["id"] },
-                  successStatus: 200,
-                  declaredStatuses: [400, 401, 404],
-                  empty: false,
-                },
-                requestOptions,
-              ),
-            read: (input: ExperimentalPluginGuiFileReadInput, requestOptions?: RequestOptions) =>
-              request<ExperimentalPluginGuiFileReadOutput>(
-                {
-                  method: "GET",
-                  path: `/api/experimental/plugin/gui/file/read`,
-                  query: { location: input["location"], id: input["id"], path: input["path"] },
-                  successStatus: 200,
-                  declaredStatuses: [400, 401, 404],
-                  empty: false,
-                  binary: true,
-                },
-                requestOptions,
-              ),
-          },
+          files: (input: ExperimentalPluginGuiFilesInput, requestOptions?: RequestOptions) =>
+            request<ExperimentalPluginGuiFilesOutput>(
+              {
+                method: "GET",
+                path: `/api/experimental/plugin/${encodeURIComponent(input.pluginID)}/gui/files`,
+                query: { location: input["location"] },
+                successStatus: 200,
+                declaredStatuses: [400, 401, 404],
+                empty: false,
+              },
+              requestOptions,
+            ),
+          file: (input: ExperimentalPluginGuiFileInput, requestOptions?: RequestOptions) =>
+            request<ExperimentalPluginGuiFileOutput>(
+              {
+                method: "GET",
+                path: `/api/experimental/plugin/${encodeURIComponent(input.pluginID)}/gui/file/${encodePath(input.path)}`,
+                query: { location: input["location"] },
+                successStatus: 200,
+                declaredStatuses: [400, 401, 404],
+                empty: false,
+                binary: true,
+              },
+              requestOptions,
+            ),
         },
       },
       session: {
