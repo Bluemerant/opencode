@@ -1524,6 +1524,36 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.inbox).toEqual([])
   })
 
+  scenario("compacts the target after merging a source session", function* (s) {
+    yield* s.runPrompt("Before merge")
+    const sourceID = Session.ID.make("ses_runner_merge_source")
+    yield* insertSession(sourceID)
+    yield* s.bus.publish(SessionEvent.Synthetic, {
+      sessionID: sourceID,
+      text: "Source note",
+      description: "merge source",
+    })
+    yield* s.llm.push(TestLLM.text("## Objective\n- merged summary", "merge-summary"))
+
+    yield* s.session.merge({ sessionID, sessions: [sourceID] })
+    yield* s.session.wait(sessionID)
+
+    expect((yield* s.session.messages({ sessionID })).filter((message) => message.type === "compaction")).toMatchObject([
+      {
+        type: "compaction",
+        status: "completed",
+        reason: "manual",
+        summary: "## Objective\n- merged summary",
+      },
+    ])
+    expect(yield* s.session.inbox(sessionID)).toEqual([])
+    const summaryRequest = s.requests[1]
+    expect(summaryRequest).toBeDefined()
+    const compactRequest = summaryRequest ? userTexts(summaryRequest).join("\n") : ""
+    expect(compactRequest).toContain("Before merge")
+    expect(compactRequest).toContain("Source note")
+  })
+
   scenario("does not run the session idle hook after manual compaction of an idle session", function* (s) {
     yield* s.runPrompt("First")
     const hooks = yield* PluginHooks.Service

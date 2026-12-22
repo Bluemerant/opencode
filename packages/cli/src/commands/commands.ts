@@ -495,7 +495,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
         Spec.make("merge", {
-          description: "Merge one or more sessions into another session and delete the source sessions",
+          description: "Merge one or more sessions into another session, compact it, and delete the source sessions",
           params: {
             sessionID: Argument.String("sessionID").pipe(
               Argument.withDescription("Session ID to merge into (kept as the updated session)"),

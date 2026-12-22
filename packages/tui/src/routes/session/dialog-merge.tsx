@@ -49,7 +49,7 @@ export function DialogMerge(props: { sessionID: string }) {
         return undefined
       })
     if (!result) return
-    toast.show({ message: "Merged session", variant: "success", duration: 4000 })
+    toast.show({ message: "Merged session — compaction queued", variant: "success", duration: 4000 })
   }
 
   const options = createMemo((): DialogSelectOption<string>[] =>
@@ -61,7 +61,7 @@ export function DialogMerge(props: { sessionID: string }) {
         dialog.replace(() => (
           <DialogConfirm
             title="Merge session"
-            message={`Append "${withTimestampedFallback(session)}" to this session and delete the source session?`}
+            message={`Append "${withTimestampedFallback(session)}" to this session, delete the source session, and compact the merged session?`}
             label={{ confirm: "Merge" }}
             onConfirm={() => void merge(session.id)}
           />

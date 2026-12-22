@@ -135,6 +135,24 @@ describe("Session.compact", () => {
     }),
   )
 
+  it.effect("queues a compaction for the merged session", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const target = yield* session.create({ location, title: "Target" })
+      const source = yield* session.create({ location, title: "Source" })
+
+      yield* session.merge({ sessionID: target.id, sessions: [source.id] })
+
+      expect(yield* session.inbox(target.id)).toEqual([
+        expect.objectContaining({ type: "compaction", delivery: "steer" }),
+      ])
+      expect(yield* session.get(source.id).pipe(Effect.flip)).toMatchObject({
+        _tag: "Session.NotFoundError",
+        sessionID: source.id,
+      })
+    }),
+  )
+
   it.effect("commits a staged revert before admitting manual compaction", () =>
     Effect.gen(function* () {
       const session = yield* Session.Service

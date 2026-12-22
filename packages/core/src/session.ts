@@ -516,6 +516,13 @@ const layer = Layer.effect(
           concurrency: 1,
           discard: true,
         })
+        // The merged history starts compacting as soon as the merge settles. Queueing is best effort:
+        // the sources are already consumed, so a compaction that cannot be admitted must not fail the merge.
+        yield* sessions.operations.compact(target.id, {}).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("failed to queue compaction after merge", { sessionID: target.id, cause }),
+          ),
+        )
         return yield* result.get(target.id)
       }),
       get: sessions.operations.get,

@@ -322,7 +322,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         payload: Schema.Struct({
           sessions: Schema.NonEmptyArray(Session.ID).annotate({
             description:
-              "Source session IDs whose settled histories are appended to this session in order. Each source is consumed (deleted) by the merge.",
+              "Source session IDs whose settled histories are appended to this session in order. Each source is consumed (deleted) by the merge and the merged session is queued for compaction.",
           }),
         }),
         success: Schema.Struct({ data: PublicSessionInfo }),
@@ -332,7 +332,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
           identifier: "experimental.session.merge",
           summary: "Merge sessions",
           description:
-            "Append the settled conversational histories of one or more source sessions to this session in order, combine their titles with the target title, absorb their usage and delete the source sessions. All sessions must be idle, in the same directory and without staged reverts; ancestor sources, related sources and sources with pending input are rejected.",
+            "Append the settled conversational histories of one or more source sessions to this session in order, combine their titles with the target title, absorb their usage, delete the source sessions and queue a compaction of the merged session. All sessions must be idle, in the same directory and without staged reverts; ancestor sources, related sources and sources with pending input are rejected.",
         }),
       ),
     )
