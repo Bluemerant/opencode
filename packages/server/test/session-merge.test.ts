@@ -4,31 +4,40 @@ import { Effect, Schema } from "effect"
 import { it } from "../../core/test/lib/effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { ServerFetch } from "../src/fetch"
+import { SessionExecution } from "@opencode/core/session/execution"
+import type { LayerNode } from "@opencode/util/effect/layer-node"
 
 const SessionResponse = Schema.Struct({ data: Schema.toEncoded(Session.Info) })
 const SessionsResponse = Schema.Struct({ data: Schema.Array(Schema.toEncoded(Session.Info)) })
 
-const setup = Effect.gen(function* () {
-  const handler = yield* ServerFetch.make({
-    app: { version: "test" },
-    database: { path: ":memory:" },
-    fs: { filewatcher: false },
+const makeSetup = (overrides: LayerNode.Replacements = []) =>
+  Effect.gen(function* () {
+    const { handler } = yield* ServerFetch.makeWithContext(
+      {
+        app: { version: "test" },
+        database: { path: ":memory:" },
+        fs: { filewatcher: false },
+        models: { fetch: false },
+      },
+      { overrides },
+    )
+    return (method: string, path: string, body?: unknown, status = 200) =>
+      Effect.promise(async () => {
+        const response = await handler(
+          new Request(`http://opencode.local${path}`, {
+            method,
+            headers: body === undefined ? undefined : { "content-type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          }),
+        )
+        const text = await response.text()
+        const json: unknown = text ? JSON.parse(text) : undefined
+        expect({ status: response.status, body: json }).toMatchObject({ status })
+        return json
+      })
   })
-  return (method: string, path: string, body?: unknown, status = 200) =>
-    Effect.promise(async () => {
-      const response = await handler(
-        new Request(`http://opencode.local${path}`, {
-          method,
-          headers: body === undefined ? undefined : { "content-type": "application/json" },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        }),
-      )
-      const text = await response.text()
-      const json: unknown = text ? JSON.parse(text) : undefined
-      expect({ status: response.status, body: json }).toMatchObject({ status })
-      return json
-    })
-})
+
+const setup = makeSetup()
 
 const tokens = (input: number, output: number, reasoning = 0, read = 0, write = 0) => ({
   input,
@@ -242,6 +251,35 @@ it.live("rejects merging an ancestor source into its descendant", () =>
     yield* request("POST", `/api/experimental/session/${parent.data.id}/merge`, { sessions: [child.data.id] })
     expect(yield* request("GET", `/api/session/${child.data.id}`, undefined, 404)).toMatchObject({
       _tag: "SessionNotFoundError",
+    })
+  }).pipe(Effect.scoped),
+)
+
+it.live("queues a compaction after merging only when requested", () =>
+  Effect.gen(function* () {
+    const request = yield* makeSetup([SessionExecution.node.replace(SessionExecution.noopLayer)])
+    const template = Schema.decodeUnknownSync(SessionResponse)(yield* request("POST", "/api/session", {}))
+    const targetID = Session.ID.create()
+    const defaultSourceID = Session.ID.create()
+    const compactedSourceID = Session.ID.create()
+    for (const id of [targetID, defaultSourceID, compactedSourceID]) {
+      yield* request("POST", "/api/experimental/session/import", {
+        info: { ...template.data, id, title: id },
+        messages: [],
+      })
+    }
+
+    yield* request("POST", `/api/experimental/session/${targetID}/merge`, {
+      sessions: [defaultSourceID],
+    })
+    expect(yield* request("GET", `/api/session/${targetID}/inbox`)).toEqual({ data: [] })
+
+    yield* request("POST", `/api/experimental/session/${targetID}/merge`, {
+      sessions: [compactedSourceID],
+      compact: true,
+    })
+    expect(yield* request("GET", `/api/session/${targetID}/inbox`)).toMatchObject({
+      data: [{ type: "compaction", delivery: "steer" }],
     })
   }).pipe(Effect.scoped),
 )

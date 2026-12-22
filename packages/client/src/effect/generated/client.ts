@@ -914,7 +914,10 @@ const EndpointExperimentalSessionExport =
 
 const EndpointExperimentalSessionMerge = (raw: RawClient["server.session"]) => (input: ExperimentalSessionMergeInput) =>
   preserveEffect<ExperimentalSessionMergeOutput>()(
-    raw["session.merge"]({ params: { sessionID: input["sessionID"] }, payload: { sessions: input["sessions"] } }).pipe(
+    raw["session.merge"]({
+      params: { sessionID: input["sessionID"] },
+      payload: { sessions: input["sessions"], compact: input["compact"] },
+    }).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),
     ),

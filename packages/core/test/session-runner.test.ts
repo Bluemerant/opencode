@@ -1524,7 +1524,27 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.inbox).toEqual([])
   })
 
-  scenario("compacts the target after merging a source session", function* (s) {
+  scenario("keeps merged history intact when compaction is not requested and the context fits", function* (s) {
+    yield* s.runPrompt("Before merge")
+    const sourceID = Session.ID.make("ses_runner_merge_source")
+    yield* insertSession(sourceID)
+    yield* s.bus.publish(SessionEvent.Synthetic, {
+      sessionID: sourceID,
+      text: "Source note",
+      description: "merge source",
+    })
+
+    yield* s.session.merge({ sessionID, sessions: [sourceID] })
+
+    expect(yield* s.session.inbox(sessionID)).toEqual([])
+    const messages = yield* s.session.messages({ sessionID })
+    expect(messages.filter((message) => message.type === "compaction")).toEqual([])
+    expect(JSON.stringify(messages)).toContain("Source note")
+  })
+
+  scenario("compacts the target after merging when requested", function* (s) {
+    const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ auto: false }))
     yield* s.runPrompt("Before merge")
     const sourceID = Session.ID.make("ses_runner_merge_source")
     yield* insertSession(sourceID)
@@ -1535,7 +1555,7 @@ describe("SessionRunnerLLM", () => {
     })
     yield* s.llm.push(TestLLM.text("## Objective\n- merged summary", "merge-summary"))
 
-    yield* s.session.merge({ sessionID, sessions: [sourceID] })
+    yield* s.session.merge({ sessionID, sessions: [sourceID], compact: true })
     yield* s.session.wait(sessionID)
 
     expect((yield* s.session.messages({ sessionID })).filter((message) => message.type === "compaction")).toMatchObject([

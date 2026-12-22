@@ -2,7 +2,7 @@ export * as Session from "./session.js"
 export * from "./session/schema.js"
 
 import { AI } from "@opencode/ai/effect"
-import { DateTime, Effect, Layer, Context, Option, Stream } from "effect"
+import { Cause, DateTime, Effect, Layer, Context, Option, Stream } from "effect"
 import { ListAnchor, ListCursor, ListFilter } from "@opencode/schema/session"
 import { and, desc, eq } from "drizzle-orm"
 import { Project } from "./project.js"
@@ -17,6 +17,8 @@ import { Plugin } from "./plugin/service.js"
 import { PluginHooks } from "./plugin/hooks.js"
 import { Database } from "./database/database.js"
 import { SessionProjector } from "./session/projector.js"
+import { SessionCompaction } from "./session/compaction.js"
+import { SessionContext } from "./session/context.js"
 import { SessionMessageTable, SessionInboxTable } from "./session/sql.js"
 import { SessionBlob } from "./session/blob.js"
 import { SessionSchema } from "./session/schema.js"
@@ -154,6 +156,8 @@ export interface Interface {
     readonly sessionID: SessionSchema.ID
     /** Source sessions whose settled conversational history is appended in order. Each source is consumed. */
     readonly sessions: readonly [SessionSchema.ID, ...SessionSchema.ID[]]
+    /** Compact the merged session even when it is below the automatic compaction threshold. */
+    readonly compact?: boolean
   }) => Effect.Effect<SessionSchema.Info, NotFoundError | BusyError | MergeError>
   readonly get: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info, NotFoundError>
   readonly environment: (input: {
@@ -332,6 +336,24 @@ const layer = Layer.effect(
         if (session.parentID === ancestorID) return true
         return yield* hasAncestor(session.parentID, ancestorID)
       })
+    const compactionDue = (session: SessionSchema.Info): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const context = yield* SessionContext.Service
+        const compaction = yield* SessionCompaction.Service
+        return yield* compaction.shouldCompact(
+          context.select(session.id).pipe(Effect.flatMap((selected) => context.load(selected))),
+        )
+      }).pipe(
+        instances.provide(session),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.failCause(Cause.fromReasons<never>(cause.reasons.filter(Cause.isInterruptReason)))
+            : Effect.logWarning("failed to check compaction threshold after merge", {
+                sessionID: session.id,
+                cause,
+              }).pipe(Effect.as(false)),
+        ),
+      )
 
     const result = Service.of({
       create: Effect.fn("Session.create")(function* (input) {
@@ -516,13 +538,16 @@ const layer = Layer.effect(
           concurrency: 1,
           discard: true,
         })
-        // The merged history starts compacting as soon as the merge settles. Queueing is best effort:
-        // the sources are already consumed, so a compaction that cannot be admitted must not fail the merge.
-        yield* sessions.operations.compact(target.id, {}).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("failed to queue compaction after merge", { sessionID: target.id, cause }),
-          ),
-        )
+        // A merge keeps the full combined history unless compaction was requested or the merged context
+        // already reached automatic compaction's threshold. Queueing is best effort: the sources are
+        // already consumed, so a compaction that cannot be admitted must not fail the merge.
+        if (input.compact === true || (yield* compactionDue(target))) {
+          yield* sessions.operations.compact(target.id, {}).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("failed to queue compaction after merge", { sessionID: target.id, cause }),
+            ),
+          )
+        }
         return yield* result.get(target.id)
       }),
       get: sessions.operations.get,

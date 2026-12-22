@@ -585,6 +585,7 @@ export type ExperimentalSessionExportOperation<E = never> = (
 export type ExperimentalSessionMergeInput = {
   readonly sessionID: Session.ID
   readonly sessions: readonly [Session.ID, ...Array<Session.ID>]
+  readonly compact?: boolean | undefined
 }
 export type ExperimentalSessionMergeOutput = Session.Info
 export type ExperimentalSessionMergeOperation<E = never> = (

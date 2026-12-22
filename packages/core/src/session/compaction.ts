@@ -69,6 +69,11 @@ export type Outcome =
 
 export interface Interface extends State.Transformable<Editor> {
   readonly compact: (trigger: Trigger) => Effect.Effect<Outcome>
+  /** Whether automatic compaction is enabled and the loaded context has reached the configured threshold. */
+  readonly shouldCompact: <E>(
+    context: Effect.Effect<SessionContext.Loaded, E>,
+    estimate?: Estimate,
+  ) => Effect.Effect<boolean, E>
   /**
    * Starts a background summary when the context nears the threshold. Never waits for it. Loads `context` only when
    * background summaries are on. `estimate`, when given, is `estimatePrompt` of the loaded context.
@@ -999,9 +1004,22 @@ export const layer = Layer.effect(
       return { status: "completed" }
     })
 
+    const shouldCompact = <E>(
+      context: Effect.Effect<SessionContext.Loaded, E>,
+      estimate?: Estimate,
+    ): Effect.Effect<boolean, E> =>
+      Effect.suspend(() => {
+        const settings = state.get()
+        if (!settings.auto) return Effect.succeed(false)
+        return context.pipe(
+          Effect.map((loaded) => due(loaded, calculateCeiling(loaded.model.limit, settings.buffer), estimate)),
+        )
+      })
+
     return Service.of({
       transform: state.transform,
       reload: state.reload,
+      shouldCompact,
       // A manual compaction settles through its `/compact` inbox item, which the runner owns.
       compact: (trigger) =>
         compact(trigger).pipe(

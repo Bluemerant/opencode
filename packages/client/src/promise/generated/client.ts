@@ -1189,7 +1189,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/merge`,
-              body: { sessions: input["sessions"] },
+              body: { sessions: input["sessions"], compact: input["compact"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 409],
               empty: false,

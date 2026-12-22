@@ -5475,6 +5475,7 @@ declare module "opencode:plugin" {
         merge: (input: {
           sessionID: string
           sessions: [SessionID, ...SessionID[]]
+          compact?: boolean | null
         }) => Promise<SessionInfo>
         skill: (input: {
           sessionID: string

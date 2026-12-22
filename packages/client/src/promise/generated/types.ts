@@ -4637,6 +4637,7 @@ export type ExperimentalSessionExportOutput = { data: SessionTransferData }["dat
 export type ExperimentalSessionMergeInput = {
   readonly sessionID: string
   readonly sessions: readonly [string, ...Array<string>]
+  readonly compact?: boolean | undefined
 }
 
 export type ExperimentalSessionMergeOutput = { data: SessionInfo }["data"]

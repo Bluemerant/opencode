@@ -18,12 +18,15 @@ const handler = Effect.fn("cli.session.merge")(function* (
         {
           sessionID: input.sessionID,
           sessions: input.sources as [string, ...string[]],
+          compact: input.compact,
         },
         { signal },
       ),
     catch: (cause) => cause,
   })
-  process.stdout.write(`Merged ${input.sources.length} session(s) into ${result.id}; compaction queued${EOL}`)
+  process.stdout.write(
+    `Merged ${input.sources.length} session(s) into ${result.id}${input.compact ? "; compaction queued" : ""}${EOL}`,
+  )
 })
 
 export default Runtime.handler(Commands.commands.session.commands.merge, (input) =>

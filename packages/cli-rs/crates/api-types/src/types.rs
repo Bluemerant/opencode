@@ -3139,6 +3139,7 @@ pub type ExperimentalSessionExportOutput = SessionTransferData;
 pub struct ExperimentalSessionMergeInput {
     pub session_id: SessionID,
     pub sessions: Vec<SessionID>,
+    pub compact: Option<bool>,
 }
 
 /// Output of `Client::experimental_session_merge`.

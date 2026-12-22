@@ -167,6 +167,24 @@ describe("ConfigObservers.compaction", () => {
       yield* Effect.die(new Error("Timed out waiting for compaction config reload"))
     }),
   )
+
+  it.effect("shouldCompact follows automatic compaction settings and loads context lazily", () =>
+    Effect.gen(function* () {
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ auto: true, buffer: 10_000 }))
+      expect(yield* compaction.shouldCompact(Effect.succeed(nearInput.context))).toBe(true)
+      expect(yield* compaction.shouldCompact(Effect.succeed(bufferedInput.context))).toBe(false)
+
+      yield* compaction.transform((editor) => editor.configure({ auto: false }))
+      let loaded = false
+      const context = Effect.sync(() => {
+        loaded = true
+        return nearInput.context
+      })
+      expect(yield* compaction.shouldCompact(context)).toBe(false)
+      expect(loaded).toBe(false)
+    }),
+  )
 })
 
 const session = Session.Info.make({

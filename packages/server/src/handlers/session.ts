@@ -279,7 +279,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fnUntraced(function* (ctx) {
           return {
             data: yield* session
-              .merge({ sessionID: ctx.params.sessionID, sessions: ctx.payload.sessions })
+              .merge({
+                sessionID: ctx.params.sessionID,
+                sessions: ctx.payload.sessions,
+                compact: ctx.payload.compact,
+              })
               .pipe(
                 Effect.catchTag("Session.NotFoundError", missingSession),
                 Effect.catchTag("Session.BusyError", busySession),

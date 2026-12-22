@@ -578,6 +578,9 @@ pub fn experimental_session_merge(input: &ExperimentalSessionMergeInput) -> Call
     call.path = format!("/api/experimental/session/{}/merge", call.param(&input.session_id));
     call.object();
     call.field("sessions", &input.sessions);
+    if let Some(value) = &input.compact {
+        call.field("compact", value);
+    }
     call
 }
 
@@ -2890,6 +2893,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(experimental_session_merge(&ExperimentalSessionMergeInput {
                 session_id: field(input, "sessionID")?,
                 sessions: field(input, "sessions")?,
+                compact: field(input, "compact")?,
             })
             .cast())
         })()),

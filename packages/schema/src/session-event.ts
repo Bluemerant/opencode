@@ -208,7 +208,8 @@ export type Forked = typeof Forked.Type
 /**
  * Appends the settled conversational history of one or more other sessions to this session, in source order.
  * The sources are consumed (deleted) by the merge; their usage counts toward this session and their titles
- * are combined with its title. A merge queues a compaction of the merged session.
+ * are combined with its title. The merged history is kept intact unless a compaction is requested or the context
+ * reaches the automatic compaction threshold.
  */
 export const Merged = Event.durable({
   type: "session.merged",

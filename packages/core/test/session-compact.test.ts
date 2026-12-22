@@ -1,9 +1,5 @@
-import { TestAI } from "@opencode/ai/testing"
 import type { FileSystem } from "@opencode/core/filesystem"
 import { describe, expect } from "bun:test"
-import { StreamEvent, type LLMRequest } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { Config } from "@opencode/core/config"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -16,53 +12,37 @@ import { Project } from "@opencode/core/project"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionCompaction } from "@opencode/core/session/compaction"
+import { SessionContext } from "@opencode/core/session/context"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionProjector } from "@opencode/core/session/projector"
 import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer } from "effect"
 import { testEffect } from "./lib/effect"
 import { globalProjectNode } from "./lib/project"
-import { languageModel } from "../../ai/test/lib/model"
 
 const location = Location.Ref.make({ directory: AbsolutePath.make("/project") })
-const model = languageModel({
-  id: "summary-model",
-  provider: "test",
-  api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
-})
-let requests: LLMRequest[] = []
-const client = TestAI.layer({
-  stream: (request: LLMRequest) => {
-    requests.push(request)
-    return Stream.make(StreamEvent.textDelta({ id: "summary", text: "manual session summary" }))
-  },
-  generate: () => Effect.die("unused"),
-})
-const config = Layer.mock(Config.Service)({ entries: () => Effect.succeed([]) })
-const models = Layer.mock(SessionRunnerModel.Service)({
-  resolve: () =>
-    Effect.succeed(
-      SessionRunnerModel.resolved(model, {
-        capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
-        cost: [],
-        limit: { context: 10_000, output: 1_000 },
-      }),
-    ),
-})
+let compactionDue = false
+let requests: unknown[] = []
+const contextRequest = {} as SessionContext.Interface["request"]
+const locationServices = Layer.merge(
+  Layer.mock(SessionCompaction.Service, {
+    shouldCompact: () => Effect.sync(() => compactionDue),
+  }),
+  Layer.mock(SessionContext.Service, {
+    select: () => Effect.die("unused"),
+    load: () => Effect.die("unused"),
+    request: contextRequest,
+  }),
+)
 const locations = Layer.effect(
   LocationServiceMap.Service,
   makeLocationServiceMap(
     () =>
-      // The test only needs the compaction location service used by Session.compact.
+      // The test only needs the two location services used by Session.merge's compaction check.
       // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
-      SessionCompaction.layer.pipe(
-        Layer.provide(client),
-        Layer.provide(config),
-        Layer.provide(models),
-      ) as unknown as Layer.Layer<LocationServices, FileSystem.DirectoryNotFoundError>,
+      locationServices as unknown as Layer.Layer<LocationServices, FileSystem.DirectoryNotFoundError>,
   ),
 )
 const it = testEffect(
@@ -135,13 +115,31 @@ describe("Session.compact", () => {
     }),
   )
 
-  it.effect("queues a compaction for the merged session", () =>
+  it.effect("keeps merged history intact when compaction is not requested or due", () =>
     Effect.gen(function* () {
       const session = yield* Session.Service
       const target = yield* session.create({ location, title: "Target" })
       const source = yield* session.create({ location, title: "Source" })
+      compactionDue = false
 
       yield* session.merge({ sessionID: target.id, sessions: [source.id] })
+
+      expect(yield* session.inbox(target.id)).toEqual([])
+      expect(yield* session.get(source.id).pipe(Effect.flip)).toMatchObject({
+        _tag: "Session.NotFoundError",
+        sessionID: source.id,
+      })
+    }),
+  )
+
+  it.effect("queues a compaction for the merged session when requested", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const target = yield* session.create({ location, title: "Target" })
+      const source = yield* session.create({ location, title: "Source" })
+      compactionDue = false
+
+      yield* session.merge({ sessionID: target.id, sessions: [source.id], compact: true })
 
       expect(yield* session.inbox(target.id)).toEqual([
         expect.objectContaining({ type: "compaction", delivery: "steer" }),
@@ -150,6 +148,21 @@ describe("Session.compact", () => {
         _tag: "Session.NotFoundError",
         sessionID: source.id,
       })
+    }),
+  )
+
+  it.effect("queues a compaction for the merged session when the threshold is due", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const target = yield* session.create({ location, title: "Target" })
+      const source = yield* session.create({ location, title: "Source" })
+      compactionDue = true
+
+      yield* session.merge({ sessionID: target.id, sessions: [source.id] })
+
+      expect(yield* session.inbox(target.id)).toEqual([
+        expect.objectContaining({ type: "compaction", delivery: "steer" }),
+      ])
     }),
   )
 

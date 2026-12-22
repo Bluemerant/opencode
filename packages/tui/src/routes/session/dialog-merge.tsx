@@ -1,4 +1,4 @@
-import { createMemo, createResource, Show } from "solid-js"
+import { createMemo, createResource, createSignal, Show } from "solid-js"
 import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { Spinner } from "../../component/spinner"
 import { useClient } from "../../context/client"
@@ -15,6 +15,7 @@ export function DialogMerge(props: { sessionID: string }) {
   const client = useClient()
   const data = useData()
   const toast = useToast()
+  const [compact, setCompact] = createSignal(false)
 
   const [sessions] = createResource(async () => {
     const target =
@@ -38,18 +39,23 @@ export function DialogMerge(props: { sessionID: string }) {
     )
   })
 
-  const merge = async (sourceID: string) => {
+  const merge = async (sourceID: string, compact: boolean) => {
     const result = await client.api.experimental.session
       .merge({
         sessionID: props.sessionID,
         sessions: [sourceID],
+        compact,
       })
       .catch((error) => {
         toast.show({ message: errorMessage(error), variant: "error", duration: 5000 })
         return undefined
       })
     if (!result) return
-    toast.show({ message: "Merged session — compaction queued", variant: "success", duration: 4000 })
+    toast.show({
+      message: compact ? "Merged session — compaction queued" : "Merged session",
+      variant: "success",
+      duration: 4000,
+    })
   }
 
   const options = createMemo((): DialogSelectOption<string>[] =>
@@ -58,12 +64,17 @@ export function DialogMerge(props: { sessionID: string }) {
       value: session.id,
       footer: Locale.time(session.time.updated),
       onSelect: () => {
+        setCompact(false)
         dialog.replace(() => (
           <DialogConfirm
             title="Merge session"
-            message={`Append "${withTimestampedFallback(session)}" to this session, delete the source session, and compact the merged session?`}
+            message={`Append "${withTimestampedFallback(session)}" to this session and delete the source session?`}
             label={{ confirm: "Merge" }}
-            onConfirm={() => void merge(session.id)}
+            checkbox={{
+              label: "Compact merged session (summarize older history)",
+              onChange: setCompact,
+            }}
+            onConfirm={() => void merge(session.id, compact())}
           />
         ))
       },
