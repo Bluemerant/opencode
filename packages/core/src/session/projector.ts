@@ -371,7 +371,7 @@ const projectMerge = Effect.fn("SessionProjector.projectMerge")(function* (
   if (!target) return yield* Effect.die(new Error(`Merge target session not found: ${event.data.sessionID}`))
   const prefix = SessionMessage.ID.fromEvent(event.id)
   let nextSeq = event.durable.seq
-  let firstSourceTitle: string | null | undefined
+  const sourceTitles: Array<string | null> = []
   let cost = 0
   let tokensInput = 0
   let tokensOutput = 0
@@ -386,7 +386,7 @@ const projectMerge = Effect.fn("SessionProjector.projectMerge")(function* (
       .get()
       .pipe(Effect.orDie)
     if (!source) return yield* Effect.die(new Error(`Merge source session not found: ${sourceID}`))
-    firstSourceTitle ??= source.title
+    sourceTitles.push(source.title)
     cost += source.cost
     tokensInput += source.tokens_input
     tokensOutput += source.tokens_output
@@ -485,6 +485,10 @@ const projectMerge = Effect.fn("SessionProjector.projectMerge")(function* (
   }
   if (nextSeq > event.durable.seq) yield* Bus.reserveSequence(db, event.data.sessionID, nextSeq - 1)
   const clearsFork = target.fork_session_id !== null && event.data.sources.includes(target.fork_session_id)
+  const titles = [target.title, ...sourceTitles].flatMap((title) => {
+    const trimmed = title?.trim()
+    return trimmed ? [trimmed] : []
+  })
   yield* setSession(db, event.data.sessionID, {
     cost: sql`${SessionTable.cost} + ${cost}`,
     tokens_input: sql`${SessionTable.tokens_input} + ${tokensInput}`,
@@ -492,7 +496,7 @@ const projectMerge = Effect.fn("SessionProjector.projectMerge")(function* (
     tokens_reasoning: sql`${SessionTable.tokens_reasoning} + ${tokensReasoning}`,
     tokens_cache_read: sql`${SessionTable.tokens_cache_read} + ${tokensCacheRead}`,
     tokens_cache_write: sql`${SessionTable.tokens_cache_write} + ${tokensCacheWrite}`,
-    title: target.title ?? firstSourceTitle ?? null,
+    title: [...new Set(titles)].join(" + ") || null,
     ...(clearsFork ? { fork_session_id: null, fork_boundary: null } : {}),
     time_updated: event.created,
   })

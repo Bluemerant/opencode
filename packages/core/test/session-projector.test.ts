@@ -2596,7 +2596,7 @@ describe("SessionProjector", () => {
       const sourceCompactionID = SessionMessage.ID.make("msg_merge_source_compaction")
       const sourceIdleID = SessionMessage.ID.make("msg_merge_source_idle")
       const db = yield* seedSession({
-        title: null,
+        title: "Target title",
         cost: 1,
         tokens_input: 2,
         tokens_output: 0,
@@ -2742,7 +2742,7 @@ describe("SessionProjector", () => {
       expect(
         yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie),
       ).toMatchObject({
-        title: "Source title",
+        title: "Target title + Source title",
         cost: 3.5,
         tokens_input: 6,
         tokens_output: 3,

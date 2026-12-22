@@ -93,7 +93,7 @@ it.live("appends source history to the target, absorbs usage, and consumes the s
     )
     expect(merged.data).toMatchObject({
       id: targetID,
-      title: "Target",
+      title: "Target + Source",
       cost: 3.75,
       tokens: tokens(12, 6, 1, 3, 3),
     })
@@ -151,6 +151,9 @@ it.live("merges several sources in order", () =>
       data: Array<{ text?: string }>
     }
     expect(messages.data.map((message) => message.text)).toEqual(["Target", "Second", "First"])
+    expect(yield* request("GET", `/api/session/${targetID}`)).toMatchObject({
+      data: { title: "Target + Second + First" },
+    })
     expect(yield* request("GET", `/api/session/${firstID}`, undefined, 404)).toMatchObject({
       _tag: "SessionNotFoundError",
     })
